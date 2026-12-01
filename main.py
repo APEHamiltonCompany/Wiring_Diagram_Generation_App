@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Entry point for the Wire Diagram desktop application.
 
-Launches the two-mode tkinter GUI:
+Launches the two-mode PySide6 GUI:
   * Mode 1 - Sales Order (.xlsx) + customer-supplied devices -> Power
              Distribution CSV
   * Mode 2 - Power Distribution CSV -> full-fidelity .drawio wiring diagram

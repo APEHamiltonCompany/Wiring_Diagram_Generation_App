@@ -2,7 +2,7 @@
 """PyInstaller spec for Wire Diagram Builder.
 
 Build (on Windows):
-    pip install pyinstaller openpyxl python-docx
+    pip install pyinstaller openpyxl python-docx PySide6 qtawesome
     pyinstaller wirediagram.spec
 
 Produces a single windowed executable: dist/WireDiagramBuilder.exe
@@ -35,7 +35,7 @@ datas = [(p, "data") for p in
          + _newest("data/DeviceReferenceDatabase_v*.html")
          + _newest("data/StyleGuide_v*.html")
          + ["data/Power_Distribution_Analysis_Summary.txt"]]
-datas += [("samples", "samples")]
+datas += [("samples", "samples"), ("app/fonts", "app/fonts")]
 datas = [(src, dst) for (src, dst) in datas if os.path.exists(src)]
 print("Bundling:", [s for s, _ in datas])
 
@@ -44,11 +44,11 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=datas,
-    hiddenimports=["openpyxl", "docx"],
+    hiddenimports=["openpyxl", "docx", "qtawesome"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["tkinter"],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,

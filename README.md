@@ -70,7 +70,8 @@ Shows the loaded DRD and StyleGuide versions, issues found while importing the D
 | Path | Purpose |
 |---|---|
 | `main.py` | Entry point |
-| `app/gui.py` | Tkinter window (widgets only) |
+| `app/gui.py` | PySide6 window (widgets only), Hamilton light/dark theme |
+| `app/hamilton_qt_theme.py` | Hamilton Qt theme (colors, fonts, nav rail); fonts in `app/fonts/` |
 | `app/session.py` | Controller used by the GUI and the tests |
 | `app/review.py` | Order sorting, user actions, DRD §7 pairing |
 | `app/power_engine.py` | Power distribution analysis |

@@ -1,0 +1,117 @@
+/* One Hamilton software design tokens (from the Software Style Guide, Colors + Typography).
+   Light mode on :root, dark mode on [data-theme="dark"] (or Quasar/NiceGUI body.body--dark).
+   See HAMILTON_SOFTWARE_UI_GUIDE.md. */
+
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Roboto+Flex:wght@250..800&display=swap");
+
+:root {
+  --ham-primary-blue: #1C2D57;
+  --ham-hamilton-blue: #1C2D57;
+  --ham-secondary-1: #0069AA;
+  --ham-secondary-2: #0092D3;
+  --ham-secondary-3: #00858F;
+  --ham-secondary-4: #009988;
+  --ham-enable-green: #00F091;
+
+  --ham-black: #000000;
+  --ham-gray-900: #161616;
+  --ham-gray-800: #323232;
+  --ham-gray-700: #484848;
+  --ham-gray-600: #636363;
+  --ham-gray-500: #636363;
+  --ham-gray-400: #A0A0A0;
+  --ham-gray-300: #BABABA;
+  --ham-gray-200: #DBDBDB;
+  --ham-gray-100: #F2F2F2;
+  --ham-white: #FFFFFF;
+
+  --ham-negative: #D11313;
+  --ham-positive: #1BC300;
+  --ham-warning: #FFB800;
+
+  --ham-state-input-required: #27656C;
+  --ham-state-running: #2E7922;
+  --ham-state-idle: #636363;
+  --ham-state-offline: #636363;
+  --ham-state-not-connected: #808080;
+  --ham-state-maintenance: #DE8F17;
+
+  --ham-text-base: #000000;
+  --ham-text-base2: #161616;
+  --ham-text-base3: #323232;
+  --ham-text-base4: #636363;
+  --ham-text-inverse: #FFFFFF;
+  --ham-text-link: #1C2D57;
+
+  --ham-tran-bw3: #00000008;
+  --ham-tran-bw5: #0000000D;
+  --ham-tran-bw8: #00000014;
+  --ham-tran-bw10: #0000001A;
+  --ham-tran-bw15: #00000026;
+  --ham-tran-bw20: #00000033;
+  --ham-tran-bw25: #00000040;
+  --ham-tran-bw30: #0000004D;
+  --ham-tran-bw35: #00000059;
+  --ham-tran-bw40: #00000066;
+  --ham-tran-bw45: #00000073;
+  --ham-tran-bw50: #00000080;
+  --ham-tran-bw70: #000000B3;
+  --ham-tran-bw80: #000000CC;
+
+  --ham-font-title: "Outfit", "Segoe UI", system-ui, sans-serif;
+  --ham-font-body: "Roboto Flex", "Roboto", "Segoe UI", system-ui, sans-serif;
+  --ham-title-letter-spacing: 0.32px;
+  --ham-weight-light: 250;
+  --ham-weight-regular: 400;
+  --ham-weight-medium: 500;
+  --ham-weight-semibold: 600;
+  --ham-weight-bold: 700;
+  --ham-weight-heavy: 800;
+}
+
+[data-theme="dark"], body.body--dark {
+  --ham-primary-blue: #0080CF;
+  --ham-secondary-1: #0080CF;
+  --ham-secondary-2: #0091D1;
+  --ham-secondary-3: #00ADBA;
+  --ham-secondary-4: #00C2AC;
+
+  --ham-negative: #EF0B0B;
+  --ham-positive: #21EC00;
+  --ham-warning: #FFD600;
+
+  --ham-state-input-required: #56D1DF;
+  --ham-state-running: #51D73B;
+  --ham-state-idle: #A0A0A0;
+  --ham-state-offline: #A0A0A0;
+  --ham-state-not-connected: #A0A0A0;
+  --ham-state-maintenance: #FFA41B;
+
+  --ham-text-base: #FFFFFF;
+  --ham-text-base2: #DBDBDB;
+  --ham-text-base3: #BABABA;
+  --ham-text-base4: #A0A0A0;
+  --ham-text-inverse: #000000;
+  --ham-text-link: #0080CF;
+
+  --ham-tran-bw3: #FFFFFF05;
+  --ham-tran-bw5: #FFFFFF0D;
+  --ham-tran-bw8: #FFFFFF14;
+  --ham-tran-bw10: #FFFFFF1A;
+  --ham-tran-bw15: #FFFFFF26;
+  --ham-tran-bw20: #FFFFFF33;
+  --ham-tran-bw25: #FFFFFF40;
+  --ham-tran-bw30: #FFFFFF4D;
+  --ham-tran-bw35: #FFFFFF59;
+  --ham-tran-bw40: #FFFFFF66;
+  --ham-tran-bw45: #FFFFFF73;
+  --ham-tran-bw50: #FFFFFF80;
+  --ham-tran-bw70: #FFFFFFB3;
+  --ham-tran-bw80: #FFFFFFCC;
+}
+
+.ham-title-xxl { font: var(--ham-weight-semibold) 30px/40px var(--ham-font-title); letter-spacing: var(--ham-title-letter-spacing); }
+.ham-title-xl  { font: var(--ham-weight-semibold) 24px/32px var(--ham-font-title); letter-spacing: var(--ham-title-letter-spacing); }
+.ham-title-l   { font: var(--ham-weight-semibold) 20px/24px var(--ham-font-title); letter-spacing: var(--ham-title-letter-spacing); }
+.ham-title-m   { font: var(--ham-weight-semibold) 17px/24px var(--ham-font-title); letter-spacing: var(--ham-title-letter-spacing); }
+.ham-title-s   { font: var(--ham-weight-semibold) 15px/20px var(--ham-font-title); letter-spacing: var(--ham-title-letter-spacing); }
