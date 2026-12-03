@@ -26,10 +26,35 @@ from tkinter import ttk, filedialog, messagebox
 from .session import Session, rebuild_drd, HHS_MODES, HHS_MODE_LABELS, APP_VERSION
 from . import review as rv
 from . import user_devices as udb
+from . import project_context
+from . import project_link
 
 APP_TITLE = "Wire Diagram Builder"
 POWER_CHOICES = {"STAR": ["C13"], "VANTAGE": ["L14-20", "L21-20", "C19"]}
 CATEGORIES = ["off_deck", "on_deck", "pc", "hub"]
+
+
+def _initialdir(app):
+    """Default folder for the file dialogs: the project folder, when there is one."""
+    folder = getattr(app, "project_folder", "") or ""
+    return folder if folder and os.path.isdir(folder) else ""
+
+
+def _project_status(app, text):
+    tab = getattr(app, "review", None)
+    if tab is not None:
+        tab.project_status.set(text)
+
+
+def _record_output(app, key, path):
+    """Remember a saved CSV/.drawio in so_cpr.json (no history rotation)."""
+    folder = getattr(app, "project_folder", "") or ""
+    if not folder:
+        return
+    try:
+        project_link.record_output(folder, key, path)
+    except Exception as ex:
+        _project_status(app, f"Could not update project outputs: {ex}")
 
 
 def _err(parent, title, exc):
@@ -428,6 +453,11 @@ class ReviewTab(ttk.Frame):
         ttk.Button(top2, text="Resolve qty...", command=self._resolve_qty).pack(side="left", padx=4)
         ttk.Button(top2, text="Clear CPR check", command=self._clear_cpr).pack(side="left", padx=4)
 
+        self.project_status = tk.StringVar()
+        ttk.Label(self, textvariable=self.project_status,
+                  foreground="gray").pack(anchor="w", pady=(4, 0))
+        self._show_project()
+
         pw = ttk.PanedWindow(self, orient="horizontal")
         pw.pack(fill="both", expand=True, pady=6)
 
@@ -512,6 +542,71 @@ class ReviewTab(ttk.Frame):
         self.log.see("end")
         self.log.configure(state="disabled")
 
+    # ---- project store (.projectdata)
+    def _show_project(self):
+        folder = self.app.project_folder
+        self.project_status.set(f"Project: {folder}" if folder else "Project: (none)")
+        if not folder:
+            return
+        try:
+            sources = (project_context.load_so_cpr(folder) or {}).get("sources") or {}
+        except Exception:
+            return
+        for key, var in (("so", self.path), ("cpr", self.cpr_path)):
+            original = str((sources.get(key) or {}).get("original_path") or "")
+            if original and not var.get() and os.path.isfile(original):
+                var.set(original)
+
+    def _project_folder_for(self, cpr_path):
+        """The folder to save into, asking once per session when it was not given."""
+        if self.app.project_folder:
+            return self.app.project_folder
+        if self.s.project_save_choice is False:
+            return ""
+        found = project_context.find_project_folder(cpr_path)
+        if found is None and self.s.order_path:
+            found = project_context.find_project_folder(self.s.order_path)
+        if found is None:
+            return ""
+        if self.s.project_save_choice is None:
+            ans = messagebox.askyesno("Save check to project",
+                                      f"Save SO/CPR check results to project folder:\n{found}?",
+                                      parent=self)
+            self.s.project_save_choice = bool(ans)
+            if not ans:
+                return ""
+        return str(found)
+
+    def _save_to_project(self, cpr_path):
+        folder = self._project_folder_for(cpr_path)
+        if not folder:
+            self.project_status.set("Project: (none) - check not saved")
+            return
+        try:
+            path = project_link.save_check_to_project(self.s, folder)
+        except Exception as ex:
+            self.project_status.set(f"Could not save check: {ex}")
+            return
+        if path is None:
+            self.project_status.set("Project: (none) - check not saved")
+            return
+        status = "Check saved to project (.projectdata)"
+        try:
+            sync = project_link.sync_note(folder)
+        except Exception as ex:
+            self.project_status.set(f"{status}; could not update project note: {ex}")
+            self.say(f"Project note: could not update ({ex})")
+            return
+        added = int(sync.get("added") or 0)
+        if not sync.get("note"):
+            note_text = "no project note found"
+        elif added:
+            note_text = f"{added} custom part(s) added to {os.path.basename(sync['note'])}"
+        else:
+            note_text = "project note already up to date"
+        self.project_status.set(f"{status}; {note_text}")
+        self.say(f"{status}; {note_text}")
+
     def refresh(self):
         st = self.s.state
         self.rel.delete(*self.rel.get_children())
@@ -581,6 +676,7 @@ class ReviewTab(ttk.Frame):
     # ---- actions
     def _browse(self):
         p = filedialog.askopenfilename(title="Sales Order / Quote",
+                                       initialdir=_initialdir(self.app),
                                        filetypes=[("Excel", "*.xlsx *.xlsm"), ("All", "*.*")])
         if p:
             self.path.set(p)
@@ -705,6 +801,7 @@ class ReviewTab(ttk.Frame):
 
     def _browse_cpr(self):
         p = filedialog.askopenfilename(title="CPR",
+                                       initialdir=_initialdir(self.app),
                                        filetypes=[("Word", "*.docx"), ("All", "*.*")])
         if p:
             self.cpr_path.set(p)
@@ -748,6 +845,7 @@ class ReviewTab(ttk.Frame):
         self.refresh()
         self.say(f"Order: {os.path.basename(self.s.order_path) or '(none)'} | "
                  f"CPR: {os.path.basename(p)}", *msgs)
+        self._save_to_project(p)
 
     def _resolve_qty(self):
         chk = self.s.cpr
@@ -969,6 +1067,7 @@ class AnalysisTab(ttk.Frame):
     def _export(self):
         name = (self.s.options.project_name or "power_distribution").replace(" ", "_")
         p = filedialog.asksaveasfilename(defaultextension=".csv", initialfile=f"{name}_power_distribution.csv",
+                                         initialdir=_initialdir(self.app),
                                          filetypes=[("CSV", "*.csv")])
         if not p:
             return
@@ -978,9 +1077,13 @@ class AnalysisTab(ttk.Frame):
             messagebox.showinfo("Saved", f"Saved {p}", parent=self)
         except Exception as ex:
             _err(self, "Not exported", ex)
+            return
+        _record_output(self.app, "csv", p)
 
     def _report(self):
-        p = filedialog.asksaveasfilename(defaultextension=".txt", filetypes=[("Text", "*.txt")])
+        p = filedialog.asksaveasfilename(defaultextension=".txt",
+                                         initialdir=_initialdir(self.app),
+                                         filetypes=[("Text", "*.txt")])
         if p:
             try:
                 self.s.export_report(p)
@@ -1029,7 +1132,8 @@ class DiagramTab(ttk.Frame):
         self._summary()
 
     def _browse(self):
-        p = filedialog.askopenfilename(filetypes=[("CSV", "*.csv"), ("All", "*.*")])
+        p = filedialog.askopenfilename(filetypes=[("CSV", "*.csv"), ("All", "*.*")],
+                                       initialdir=_initialdir(self.app))
         if p:
             self.csv.set(p)
             self.src.set("csv")
@@ -1070,6 +1174,7 @@ class DiagramTab(ttk.Frame):
         name = (self.s.options.project_name or "wiring_diagram").replace(" ", "_")
         p = filedialog.asksaveasfilename(defaultextension=".drawio",
                                          initialfile=f"{name}_Wiring_Diagram.drawio",
+                                         initialdir=_initialdir(self.app),
                                          filetypes=[("draw.io", "*.drawio")])
         if not p:
             return
@@ -1083,6 +1188,7 @@ class DiagramTab(ttk.Frame):
             return
         self.last = p
         self.btn_open.configure(state="normal")
+        _record_output(self.app, "drawio", p)
         if messagebox.askyesno("Saved", f"Saved {p}\n\nOpen it now?", parent=self):
             self._open()
 
@@ -1164,10 +1270,20 @@ class DRDTab(ttk.Frame):
 
 # ==========================================================================
 class MainWindow(tk.Tk):
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, project_folder=None):
         super().__init__()
         self.session = session
-        self.title(f"{APP_TITLE} v{APP_VERSION}")
+        folder = str(project_folder or "").strip().strip('"')
+        self.project_folder = os.path.normpath(folder) if folder and os.path.isdir(folder) else ""
+        self.session.project_folder = self.project_folder
+        title = f"{APP_TITLE} v{APP_VERSION}"
+        if self.project_folder:
+            title += f" - {os.path.basename(self.project_folder)}"
+        self.title(title)
+        if folder and not self.project_folder:
+            self.after(200, lambda: messagebox.showwarning(
+                APP_TITLE, f"Project folder not found:\n{folder}\n\nContinuing without a project folder.",
+                parent=self))
         self.geometry("1280x820")
         self.minsize(1000, 640)
         nb = ttk.Notebook(self)
@@ -1202,7 +1318,7 @@ class MainWindow(tk.Tk):
         self.review.say(self.session.version_line())
 
 
-def main():
+def main(project_folder=None):
     try:
         session = Session.open()
     except Exception as ex:
@@ -1210,7 +1326,7 @@ def main():
         root.withdraw()
         messagebox.showerror(APP_TITLE, f"Could not load the DRD:\n{ex}")
         return
-    MainWindow(session).mainloop()
+    MainWindow(session, project_folder=project_folder).mainloop()
 
 
 if __name__ == "__main__":

@@ -15,13 +15,14 @@
 
 <div class="node">
   <a name="main.py"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/main.py" type="text/plain"><tt>main.py</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/main.py" type="text/plain"><tt>main.py</tt></a>
 <span class="moduletype">Script</span>  <div class="import">
 imports:
     <a href="#_collections_abc">_collections_abc</a>
  &#8226;   <a href="#_weakrefset">_weakrefset</a>
  &#8226;   <a href="#abc">abc</a>
  &#8226;   <a href="#app.gui">app.gui</a>
+ &#8226;   <a href="#argparse">argparse</a>
  &#8226;   <a href="#codecs">codecs</a>
  &#8226;   <a href="#collections">collections</a>
  &#8226;   <a href="#collections.abc">collections.abc</a>
@@ -349,6 +350,8 @@ imported by:
  &#8226;   <a href="#app.gui">app.gui</a>
  &#8226;   <a href="#app.pn_overrides">app.pn_overrides</a>
  &#8226;   <a href="#app.power_engine">app.power_engine</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#app.review">app.review</a>
  &#8226;   <a href="#app.router">app.router</a>
  &#8226;   <a href="#app.session">app.session</a>
@@ -1470,11 +1473,13 @@ imported by:
 
 <div class="node">
   <a name="app"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/__init__.py" type="text/plain"><tt>app</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/__init__.py" type="text/plain"><tt>app</tt></a>
 <span class="moduletype">Package</span>  <div class="import">
 imports:
     <a href="#app">app</a>
  &#8226;   <a href="#app.cpr_check">app.cpr_check</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#app.review">app.review</a>
  &#8226;   <a href="#app.user_devices">app.user_devices</a>
 
@@ -1489,6 +1494,8 @@ imported by:
  &#8226;   <a href="#app.gui">app.gui</a>
  &#8226;   <a href="#app.pn_overrides">app.pn_overrides</a>
  &#8226;   <a href="#app.power_engine">app.power_engine</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#app.review">app.review</a>
  &#8226;   <a href="#app.router">app.router</a>
  &#8226;   <a href="#app.session">app.session</a>
@@ -1502,7 +1509,7 @@ imported by:
 
 <div class="node">
   <a name="app.cpr_check"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/cpr_check.py" type="text/plain"><tt>app.cpr_check</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/cpr_check.py" type="text/plain"><tt>app.cpr_check</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1527,7 +1534,7 @@ imported by:
 
 <div class="node">
   <a name="app.csv_io"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/csv_io.py" type="text/plain"><tt>app.csv_io</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/csv_io.py" type="text/plain"><tt>app.csv_io</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1550,7 +1557,7 @@ imported by:
 
 <div class="node">
   <a name="app.drawio_gen"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/drawio_gen.py" type="text/plain"><tt>app.drawio_gen</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/drawio_gen.py" type="text/plain"><tt>app.drawio_gen</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1572,7 +1579,7 @@ imported by:
 
 <div class="node">
   <a name="app.drd"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/drd.py" type="text/plain"><tt>app.drd</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/drd.py" type="text/plain"><tt>app.drd</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1601,11 +1608,13 @@ imported by:
 
 <div class="node">
   <a name="app.gui"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/gui.py" type="text/plain"><tt>app.gui</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/gui.py" type="text/plain"><tt>app.gui</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
  &#8226;   <a href="#app">app</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#app.review">app.review</a>
  &#8226;   <a href="#app.session">app.session</a>
  &#8226;   <a href="#app.user_devices">app.user_devices</a>
@@ -1630,7 +1639,7 @@ imported by:
 
 <div class="node">
   <a name="app.pn_overrides"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/pn_overrides.py" type="text/plain"><tt>app.pn_overrides</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/pn_overrides.py" type="text/plain"><tt>app.pn_overrides</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1651,7 +1660,7 @@ imported by:
 
 <div class="node">
   <a name="app.power_engine"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/power_engine.py" type="text/plain"><tt>app.power_engine</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/power_engine.py" type="text/plain"><tt>app.power_engine</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1674,8 +1683,64 @@ imported by:
 </div>
 
 <div class="node">
+  <a name="app.project_context"></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/project_context.py" type="text/plain"><tt>app.project_context</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#__future__">__future__</a>
+ &#8226;   <a href="#app">app</a>
+ &#8226;   <a href="#ctypes">ctypes</a>
+ &#8226;   <a href="#datetime">datetime</a>
+ &#8226;   <a href="#getpass">getpass</a>
+ &#8226;   <a href="#hashlib">hashlib</a>
+ &#8226;   <a href="#json">json</a>
+ &#8226;   <a href="#os">os</a>
+ &#8226;   <a href="#pathlib">pathlib</a>
+ &#8226;   <a href="#re">re</a>
+ &#8226;   <a href="#shutil">shutil</a>
+ &#8226;   <a href="#typing">typing</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#app">app</a>
+ &#8226;   <a href="#app.gui">app.gui</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="app.project_link"></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/project_link.py" type="text/plain"><tt>app.project_link</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#__future__">__future__</a>
+ &#8226;   <a href="#app">app</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.session">app.session</a>
+ &#8226;   <a href="#app.so_cpr_check">app.so_cpr_check</a>
+ &#8226;   <a href="#app.so_cpr_check.cpr_reader">app.so_cpr_check.cpr_reader</a>
+ &#8226;   <a href="#app.so_cpr_check.so_reader">app.so_cpr_check.so_reader</a>
+ &#8226;   <a href="#dataclasses">dataclasses</a>
+ &#8226;   <a href="#datetime">datetime</a>
+ &#8226;   <a href="#pathlib">pathlib</a>
+ &#8226;   <a href="#typing">typing</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#app">app</a>
+ &#8226;   <a href="#app.gui">app.gui</a>
+
+  </div>
+
+</div>
+
+<div class="node">
   <a name="app.review"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/review.py" type="text/plain"><tt>app.review</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/review.py" type="text/plain"><tt>app.review</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1698,7 +1763,7 @@ imported by:
 
 <div class="node">
   <a name="app.router"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/router.py" type="text/plain"><tt>app.router</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/router.py" type="text/plain"><tt>app.router</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1717,7 +1782,7 @@ imported by:
 
 <div class="node">
   <a name="app.session"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/session.py" type="text/plain"><tt>app.session</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/session.py" type="text/plain"><tt>app.session</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1740,6 +1805,7 @@ imports:
   <div class="import">
 imported by:
     <a href="#app.gui">app.gui</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
 
   </div>
 
@@ -1747,7 +1813,7 @@ imported by:
 
 <div class="node">
   <a name="app.so_cpr_check"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/so_cpr_check/__init__.py" type="text/plain"><tt>app.so_cpr_check</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/so_cpr_check/__init__.py" type="text/plain"><tt>app.so_cpr_check</tt></a>
 <span class="moduletype">Package</span>  <div class="import">
 imports:
     <a href="#app">app</a>
@@ -1756,7 +1822,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.session">app.session</a>
+    <a href="#app.project_link">app.project_link</a>
+ &#8226;   <a href="#app.session">app.session</a>
  &#8226;   <a href="#app.so_cpr_check.compare">app.so_cpr_check.compare</a>
  &#8226;   <a href="#app.so_cpr_check.cpr_reader">app.so_cpr_check.cpr_reader</a>
  &#8226;   <a href="#app.so_cpr_check.models">app.so_cpr_check.models</a>
@@ -1769,7 +1836,7 @@ imported by:
 
 <div class="node">
   <a name="app.so_cpr_check.compare"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/so_cpr_check/compare.py" type="text/plain"><tt>app.so_cpr_check.compare</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/so_cpr_check/compare.py" type="text/plain"><tt>app.so_cpr_check.compare</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#app.so_cpr_check">app.so_cpr_check</a>
@@ -1788,7 +1855,7 @@ imported by:
 
 <div class="node">
   <a name="app.so_cpr_check.cpr_reader"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/so_cpr_check/cpr_reader.py" type="text/plain"><tt>app.so_cpr_check.cpr_reader</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/so_cpr_check/cpr_reader.py" type="text/plain"><tt>app.so_cpr_check.cpr_reader</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#app.so_cpr_check">app.so_cpr_check</a>
@@ -1800,6 +1867,7 @@ imports:
   <div class="import">
 imported by:
     <a href="#app.cpr_check">app.cpr_check</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
 
   </div>
 
@@ -1807,7 +1875,7 @@ imported by:
 
 <div class="node">
   <a name="app.so_cpr_check.models"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/so_cpr_check/models.py" type="text/plain"><tt>app.so_cpr_check.models</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/so_cpr_check/models.py" type="text/plain"><tt>app.so_cpr_check.models</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#app.so_cpr_check">app.so_cpr_check</a>
@@ -1828,7 +1896,7 @@ imported by:
 
 <div class="node">
   <a name="app.so_cpr_check.so_reader"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/so_cpr_check/so_reader.py" type="text/plain"><tt>app.so_cpr_check.so_reader</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/so_cpr_check/so_reader.py" type="text/plain"><tt>app.so_cpr_check.so_reader</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#app.so_cpr_check">app.so_cpr_check</a>
@@ -1839,7 +1907,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.session">app.session</a>
+    <a href="#app.project_link">app.project_link</a>
+ &#8226;   <a href="#app.session">app.session</a>
  &#8226;   <a href="#app.so_cpr_check">app.so_cpr_check</a>
 
   </div>
@@ -1848,7 +1917,7 @@ imported by:
 
 <div class="node">
   <a name="app.so_cpr_check.system_rules"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/so_cpr_check/system_rules.py" type="text/plain"><tt>app.so_cpr_check.system_rules</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/so_cpr_check/system_rules.py" type="text/plain"><tt>app.so_cpr_check.system_rules</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#app.so_cpr_check">app.so_cpr_check</a>
@@ -1865,7 +1934,7 @@ imported by:
 
 <div class="node">
   <a name="app.user_devices"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/user_devices.py" type="text/plain"><tt>app.user_devices</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/user_devices.py" type="text/plain"><tt>app.user_devices</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1886,7 +1955,7 @@ imported by:
 
 <div class="node">
   <a name="app.xlsx_parser"></a>
-  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App/app/xlsx_parser.py" type="text/plain"><tt>app.xlsx_parser</tt></a>
+  <a target="code" href="///C:/repos/Wiring_Diagram_Generation_App-PartsList/app/xlsx_parser.py" type="text/plain"><tt>app.xlsx_parser</tt></a>
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#__future__">__future__</a>
@@ -1930,6 +1999,7 @@ imported by:
  &#8226;   <a href="#gzip">gzip</a>
  &#8226;   <a href="#http.server">http.server</a>
  &#8226;   <a href="#inspect">inspect</a>
+ &#8226;   <a href="#main.py">main.py</a>
  &#8226;   <a href="#py_compile">py_compile</a>
  &#8226;   <a href="#tarfile">tarfile</a>
  &#8226;   <a href="#tokenize">tokenize</a>
@@ -4156,7 +4226,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#ctypes._endian">ctypes._endian</a>
+    <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#ctypes._endian">ctypes._endian</a>
  &#8226;   <a href="#multiprocessing.sharedctypes">multiprocessing.sharedctypes</a>
 
   </div>
@@ -4214,6 +4285,7 @@ imported by:
     <a href="#app.cpr_check">app.cpr_check</a>
  &#8226;   <a href="#app.csv_io">app.csv_io</a>
  &#8226;   <a href="#app.power_engine">app.power_engine</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#app.review">app.review</a>
  &#8226;   <a href="#app.so_cpr_check.models">app.so_cpr_check.models</a>
  &#8226;   <a href="#app.xlsx_parser">app.xlsx_parser</a>
@@ -4238,6 +4310,8 @@ imports:
 imported by:
     <a href="#_strptime">_strptime</a>
  &#8226;   <a href="#app.power_engine">app.power_engine</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#calendar">calendar</a>
  &#8226;   <a href="#docx.comments">docx.comments</a>
  &#8226;   <a href="#docx.opc.coreprops">docx.opc.coreprops</a>
@@ -10174,7 +10248,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#urllib.request">urllib.request</a>
+    <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#urllib.request">urllib.request</a>
 
   </div>
 
@@ -10289,7 +10364,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#docx.image.image">docx.image.image</a>
+    <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#docx.image.image">docx.image.image</a>
  &#8226;   <a href="#docx.parts.image">docx.parts.image</a>
  &#8226;   <a href="#hmac">hmac</a>
  &#8226;   <a href="#openpyxl.chartsheet.protection">openpyxl.chartsheet.protection</a>
@@ -11294,6 +11370,7 @@ imported by:
     <a href="#app.drd">app.drd</a>
  &#8226;   <a href="#app.gui">app.gui</a>
  &#8226;   <a href="#app.pn_overrides">app.pn_overrides</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
  &#8226;   <a href="#app.session">app.session</a>
  &#8226;   <a href="#app.user_devices">app.user_devices</a>
  &#8226;   <a href="#json.decoder">json.decoder</a>
@@ -18027,6 +18104,7 @@ imported by:
  &#8226;   <a href="#app.drd">app.drd</a>
  &#8226;   <a href="#app.gui">app.gui</a>
  &#8226;   <a href="#app.pn_overrides">app.pn_overrides</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
  &#8226;   <a href="#app.session">app.session</a>
  &#8226;   <a href="#app.so_cpr_check.so_reader">app.so_cpr_check.so_reader</a>
  &#8226;   <a href="#app.user_devices">app.user_devices</a>
@@ -18185,7 +18263,9 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#importlib.metadata">importlib.metadata</a>
+    <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
+ &#8226;   <a href="#importlib.metadata">importlib.metadata</a>
  &#8226;   <a href="#importlib.resources._common">importlib.resources._common</a>
  &#8226;   <a href="#importlib.resources._legacy">importlib.resources._legacy</a>
  &#8226;   <a href="#importlib.resources.abc">importlib.resources.abc</a>
@@ -18645,6 +18725,7 @@ imported by:
  &#8226;   <a href="#app.drawio_gen">app.drawio_gen</a>
  &#8226;   <a href="#app.drd">app.drd</a>
  &#8226;   <a href="#app.power_engine">app.power_engine</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
  &#8226;   <a href="#app.so_cpr_check.compare">app.so_cpr_check.compare</a>
  &#8226;   <a href="#app.so_cpr_check.cpr_reader">app.so_cpr_check.cpr_reader</a>
  &#8226;   <a href="#app.so_cpr_check.models">app.so_cpr_check.models</a>
@@ -19021,7 +19102,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.session">app.session</a>
+    <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.session">app.session</a>
  &#8226;   <a href="#argparse">argparse</a>
  &#8226;   <a href="#http.server">http.server</a>
  &#8226;   <a href="#multiprocessing.util">multiprocessing.util</a>
@@ -20351,6 +20433,8 @@ imported by:
  &#8226;   <a href="#app.csv_io">app.csv_io</a>
  &#8226;   <a href="#app.drd">app.drd</a>
  &#8226;   <a href="#app.power_engine">app.power_engine</a>
+ &#8226;   <a href="#app.project_context">app.project_context</a>
+ &#8226;   <a href="#app.project_link">app.project_link</a>
  &#8226;   <a href="#app.review">app.review</a>
  &#8226;   <a href="#app.xlsx_parser">app.xlsx_parser</a>
  &#8226;   <a href="#asyncio.timeouts">asyncio.timeouts</a>

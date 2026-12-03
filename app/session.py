@@ -97,6 +97,8 @@ class Session:
         self.result = None
         self.messages = []
         self.moved = set()          # load keys the user moved in the Circuits table
+        self.project_folder = ""    # --project-folder, or the folder the user approved
+        self.project_save_choice = None   # None = not asked yet, True/False = answer
 
     @classmethod
     def open(cls):
