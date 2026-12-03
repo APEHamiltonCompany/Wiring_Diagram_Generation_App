@@ -22,7 +22,7 @@ import os
 import sys
 import traceback
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox,
                                QComboBox, QDialog, QFileDialog, QGridLayout, QGroupBox,
@@ -34,6 +34,8 @@ from . import hamilton_qt_theme as ham
 from .session import Session, rebuild_drd, HHS_MODES, HHS_MODE_LABELS, APP_VERSION
 from . import review as rv
 from . import user_devices as udb
+from . import project_context
+from . import project_link
 
 APP_TITLE = "Wire Diagram Builder"
 POWER_CHOICES = {"STAR": ["C13"], "VANTAGE": ["L14-20", "L21-20", "C19"]}
@@ -90,11 +92,36 @@ def _err(parent, title, exc):
     _msg(parent, QMessageBox.Icon.Critical, title, str(exc) or exc.__class__.__name__)
 
 
-def _open_file(parent, title, filters):
-    return QFileDialog.getOpenFileName(parent, title, "", filters)[0]
+def _initialdir(app):
+    """Default folder for the file dialogs: the project folder, when there is one."""
+    folder = getattr(app, "project_folder", "") or ""
+    return folder if folder and os.path.isdir(folder) else ""
 
 
-def _save_file(parent, title, filters, initial=""):
+def _project_status(app, text):
+    tab = getattr(app, "review", None)
+    if tab is not None:
+        tab.project_status.setText(text)
+
+
+def _record_output(app, key, path):
+    """Remember a saved CSV/.drawio in so_cpr.json (no history rotation)."""
+    folder = getattr(app, "project_folder", "") or ""
+    if not folder:
+        return
+    try:
+        project_link.record_output(folder, key, path)
+    except Exception as ex:
+        _project_status(app, f"Could not update project outputs: {ex}")
+
+
+def _open_file(parent, title, filters, directory=""):
+    return QFileDialog.getOpenFileName(parent, title, directory, filters)[0]
+
+
+def _save_file(parent, title, filters, initial="", directory=""):
+    if directory:
+        initial = os.path.join(directory, initial) if initial else directory
     return QFileDialog.getSaveFileName(parent, title, initial, filters)[0]
 
 
@@ -591,6 +618,9 @@ class ReviewTab(_Page):
             _btn("Run CPR check", self._run_cpr, icon="circle-check"),
             _btn("Resolve qty...", self._resolve_qty),
             _btn("Clear CPR check", self._clear_cpr, "text")))
+        self.project_status = ham.label("", "muted")
+        self.lay.addWidget(self.project_status)
+        self._show_project()
 
         vsplit = QSplitter(Qt.Orientation.Vertical)
         vsplit.setChildrenCollapsible(False)
@@ -668,6 +698,70 @@ class ReviewTab(_Page):
         for ln in lines:
             self.log.appendPlainText(ln)
 
+    # ---- project store (.projectdata)
+    def _show_project(self):
+        folder = self.app.project_folder
+        self.project_status.setText(f"Project: {folder}" if folder else "Project: (none)")
+        if not folder:
+            return
+        try:
+            sources = (project_context.load_so_cpr(folder) or {}).get("sources") or {}
+        except Exception:
+            return
+        for key, edit in (("so", self.path), ("cpr", self.cpr_path)):
+            original = str((sources.get(key) or {}).get("original_path") or "")
+            if original and not edit.text() and os.path.isfile(original):
+                edit.setText(original)
+
+    def _project_folder_for(self, cpr_path):
+        """The folder to save into, asking once per session when it was not given."""
+        if self.app.project_folder:
+            return self.app.project_folder
+        if self.s.project_save_choice is False:
+            return ""
+        found = project_context.find_project_folder(cpr_path)
+        if found is None and self.s.order_path:
+            found = project_context.find_project_folder(self.s.order_path)
+        if found is None:
+            return ""
+        if self.s.project_save_choice is None:
+            ans = _ask_yes_no(self, "Save check to project",
+                              f"Save SO/CPR check results to project folder:\n{found}?")
+            self.s.project_save_choice = bool(ans)
+            if not ans:
+                return ""
+        return str(found)
+
+    def _save_to_project(self, cpr_path):
+        folder = self._project_folder_for(cpr_path)
+        if not folder:
+            self.project_status.setText("Project: (none) - check not saved")
+            return
+        try:
+            path = project_link.save_check_to_project(self.s, folder)
+        except Exception as ex:
+            self.project_status.setText(f"Could not save check: {ex}")
+            return
+        if path is None:
+            self.project_status.setText("Project: (none) - check not saved")
+            return
+        status = "Check saved to project (.projectdata)"
+        try:
+            sync = project_link.sync_note(folder)
+        except Exception as ex:
+            self.project_status.setText(f"{status}; could not update project note: {ex}")
+            self.say(f"Project note: could not update ({ex})")
+            return
+        added = int(sync.get("added") or 0)
+        if not sync.get("note"):
+            note_text = "no project note found"
+        elif added:
+            note_text = f"{added} custom part(s) added to {os.path.basename(sync['note'])}"
+        else:
+            note_text = "project note already up to date"
+        self.project_status.setText(f"{status}; {note_text}")
+        self.say(f"{status}; {note_text}")
+
     def refresh(self):
         st = self.s.state
         self.rel.clear()
@@ -731,7 +825,8 @@ class ReviewTab(_Page):
 
     # ---- actions
     def _browse(self):
-        p = _open_file(self, "Sales Order / Quote", "Excel (*.xlsx *.xlsm);;All files (*.*)")
+        p = _open_file(self, "Sales Order / Quote", "Excel (*.xlsx *.xlsm);;All files (*.*)",
+                       _initialdir(self.app))
         if p:
             self.path.setText(p)
 
@@ -855,7 +950,7 @@ class ReviewTab(_Page):
             self.refresh()
 
     def _browse_cpr(self):
-        p = _open_file(self, "CPR", "Word (*.docx);;All files (*.*)")
+        p = _open_file(self, "CPR", "Word (*.docx);;All files (*.*)", _initialdir(self.app))
         if p:
             self.cpr_path.setText(p)
 
@@ -898,6 +993,7 @@ class ReviewTab(_Page):
         self.refresh()
         self.say(f"Order: {os.path.basename(self.s.order_path) or '(none)'} | "
                  f"CPR: {os.path.basename(p)}", *msgs)
+        self._save_to_project(p)
 
     def _resolve_qty(self):
         chk = self.s.cpr
@@ -1116,7 +1212,7 @@ class AnalysisTab(_Page):
     def _export(self):
         name = (self.s.options.project_name or "power_distribution").replace(" ", "_")
         p = _save_file(self, "Export Power Distribution CSV", "CSV (*.csv)",
-                       f"{name}_power_distribution.csv")
+                       f"{name}_power_distribution.csv", _initialdir(self.app))
         if not p:
             return
         try:
@@ -1125,9 +1221,11 @@ class AnalysisTab(_Page):
             _info(self, "Saved", f"Saved {p}")
         except Exception as ex:
             _err(self, "Not exported", ex)
+            return
+        _record_output(self.app, "csv", p)
 
     def _report(self):
-        p = _save_file(self, "Save report", "Text (*.txt)", "report.txt")
+        p = _save_file(self, "Save report", "Text (*.txt)", "report.txt", _initialdir(self.app))
         if p:
             try:
                 self.s.export_report(p)
@@ -1183,7 +1281,8 @@ class DiagramTab(_Page):
         self._summary()
 
     def _browse(self):
-        p = _open_file(self, "Power Distribution CSV", "CSV (*.csv);;All files (*.*)")
+        p = _open_file(self, "Power Distribution CSV", "CSV (*.csv);;All files (*.*)",
+                       _initialdir(self.app))
         if p:
             self.csv.setText(p)
             self._set_src("csv")
@@ -1223,7 +1322,7 @@ class DiagramTab(_Page):
     def _gen(self):
         name = (self.s.options.project_name or "wiring_diagram").replace(" ", "_")
         p = _save_file(self, "Save wiring diagram", "draw.io (*.drawio)",
-                       f"{name}_Wiring_Diagram.drawio")
+                       f"{name}_Wiring_Diagram.drawio", _initialdir(self.app))
         if not p:
             return
         try:
@@ -1236,6 +1335,7 @@ class DiagramTab(_Page):
             return
         self.last = p
         self.btn_open.setEnabled(True)
+        _record_output(self.app, "drawio", p)
         if _ask_yes_no(self, "Saved", f"Saved {p}\n\nOpen it now?"):
             self._open()
 
@@ -1312,11 +1412,21 @@ PAGES = [("1. Review order", "list-check", "Review order"),
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, session: Session, settings: QSettings | None = None):
+    def __init__(self, session: Session, settings: QSettings | None = None, project_folder=None):
         super().__init__()
         self.session = session
         self.settings = settings or QSettings(*SETTINGS)
-        self.setWindowTitle(f"{APP_TITLE} v{APP_VERSION}")
+        folder = str(project_folder or "").strip().strip('"')
+        self.project_folder = os.path.normpath(folder) if folder and os.path.isdir(folder) else ""
+        self.session.project_folder = self.project_folder
+        title = f"{APP_TITLE} v{APP_VERSION}"
+        if self.project_folder:
+            title += f" - {os.path.basename(self.project_folder)}"
+        self.setWindowTitle(title)
+        if folder and not self.project_folder:
+            QTimer.singleShot(200, lambda: _warn(
+                self, APP_TITLE, f"Project folder not found:\n{folder}\n\n"
+                                 "Continuing without a project folder."))
         self.resize(1440, 900)
         self.setMinimumSize(1100, 700)
         root = QWidget()
@@ -1383,7 +1493,7 @@ class MainWindow(QMainWindow):
         self.review.say(self.session.version_line())
 
 
-def main():
+def main(project_folder=None):
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
     settings = QSettings(*SETTINGS)
@@ -1393,7 +1503,7 @@ def main():
     except Exception as ex:
         _msg(None, QMessageBox.Icon.Critical, APP_TITLE, f"Could not load the DRD:\n{ex}")
         return
-    win = MainWindow(session, settings)
+    win = MainWindow(session, settings, project_folder=project_folder)
     win.show()
     app.exec()
 
