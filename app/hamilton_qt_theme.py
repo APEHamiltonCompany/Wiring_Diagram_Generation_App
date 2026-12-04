@@ -39,7 +39,8 @@ BODY_FAMILIES = ["Roboto Flex", "Roboto", "Segoe UI"]
 MONO_FAMILIES = ["Cascadia Mono", "Consolas", "Courier New"]
 
 TITLE_SIZES = {"title-xxl": 30, "title-xl": 24, "title-l": 20, "title-m": 17, "title-s": 15}
-BUTTON_SIZES = {"large": (40, 15, 8), "medium": (36, 15, 6), "small": (32, 13, 6), "tiny": (28, 13, 6)}
+BUTTON_SIZES = {"large": (40, 15, 8), "medium": (36, 15, 6), "small": (32, 13, 6), "tiny": (28, 13, 6),
+                "compact": (26, 12, 5)}
 LETTER_SPACING = 0.32
 
 CORE = {
@@ -162,8 +163,8 @@ def build_stylesheet(mode: str) -> str:
     disabled = ", ".join(f"{w}:disabled" for w in inputs.split(", "))
     readonly = 'QLineEdit:read-only, QLineEdit[readOnly="true"]'
     btn_sizes = "\n".join(
-        f'QPushButton[size="{name}"] {{ min-height: {h - 4}px; max-height: {h - 4}px; '
-        f'border-radius: {r}px; padding: 0 {16 if h >= 36 else 12}px; }}'
+        f'QPushButton[btnSize="{name}"] {{ min-height: {h - 4}px; max-height: {h - 4}px; '
+        f'border-radius: {r}px; padding: 0 {16 if h >= 36 else 12 if h >= 28 else 8}px; }}'
         for name, (h, _px, r) in BUTTON_SIZES.items())
     return f"""
 * {{ outline: none; }}
@@ -400,7 +401,7 @@ def _font_for(w: QWidget) -> QFont | None:
             return font("body", 14, QFont.Weight.DemiBold, upper=True, spacing=LETTER_SPACING)
         if role == "chip":
             return font("body", 14, QFont.Weight.Medium)
-        px = BUTTON_SIZES.get(w.property("size") or "medium", BUTTON_SIZES["medium"])[1]
+        px = BUTTON_SIZES.get(w.property("btnSize") or "medium", BUTTON_SIZES["medium"])[1]
         return font("body", px, QFont.Weight.DemiBold, upper=True, spacing=LETTER_SPACING)
     if isinstance(w, QTabBar):
         return font("body", 15, QFont.Weight.Medium, upper=True, spacing=LETTER_SPACING)
@@ -525,10 +526,12 @@ def button(text: str, variant: str = "secondary", size: str = "medium", icon_nam
     """Brand button. Labels are shown uppercase automatically."""
     b = QPushButton(text, parent)
     b.setProperty("variant", variant)
-    b.setProperty("size", size)
+    b.setProperty("btnSize", size)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     if icon_name:
         set_icon(b, icon_name, "primary" if variant == "primary" else "label")
+        if size == "compact":
+            b.setIconSize(QSize(14, 14))
     return b
 
 

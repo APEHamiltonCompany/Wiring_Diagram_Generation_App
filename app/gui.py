@@ -20,14 +20,18 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import traceback
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox,
-                               QComboBox, QDialog, QFileDialog, QGridLayout, QGroupBox,
-                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow,
-                               QMessageBox, QPlainTextEdit, QRadioButton, QSizePolicy, QSpinBox, QSplitter,
+                               QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QGroupBox,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QRadioButton, QScrollArea,
+                               QSizePolicy, QSpinBox, QSplitter,
                                QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import hamilton_qt_theme as ham
@@ -36,6 +40,7 @@ from . import review as rv
 from . import user_devices as udb
 from . import project_context
 from . import project_link
+from .sharepoint import download
 
 APP_TITLE = "Wire Diagram Builder"
 POWER_CHOICES = {"STAR": ["C13"], "VANTAGE": ["L14-20", "L21-20", "C19"]}
@@ -49,6 +54,7 @@ TAG_STYLES = {
     "missing": ("bg", "negative_tint"), "qty": ("bg", "warning_tint"),
     "qtyok": ("bg", "positive_tint"), "info": ("fg", "fg_muted"),
     "over": ("fg", "error_text"), "pinned": ("fg", "accent"),
+    "custom": ("bg", "info_tint"),
 }
 
 YES, NO = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
@@ -192,6 +198,17 @@ def _text_view(lines=10, wrap=False):
 
 def _set_text(txt, s):
     txt.setPlainText(s)
+
+
+def custom_rows(chk):
+    """The CPR check rows whose SK part # is a 020 custom part."""
+    return [r for r in (getattr(chk, "rows", None) or [])
+            if project_context.is_custom_part_number(getattr(r, "cpr_sk_pn", ""))]
+
+
+def count_custom(rows):
+    """Number of unique 020 custom part numbers in the given CPR check rows."""
+    return len({project_context.normalize_pn(getattr(r, "cpr_sk_pn", "")) for r in rows or []})
 
 
 class TagTree(QTreeWidget):
@@ -607,17 +624,35 @@ class ReviewTab(_Page):
         self.path.setPlaceholderText("Choose a Sales Order Confirmation or Dynamics export")
         self.lay.addWidget(_field_row(
             "Sales Order / Quote (.xlsx)", self.path,
-            _btn("Browse...", self._browse, "ghost", "folder-open"),
-            _btn("Start without order", self._blank),
-            _btn("Load order", self._load, "primary", "file-import")))
+            _btn("Browse...", self._browse, "ghost", "folder-open", "compact"),
+            _btn("Start without order", self._blank, size="compact"),
+            _btn("Load order", self._load, "primary", "file-import", "compact")))
+        self.cpr_group = QButtonGroup(self)
+        self.cpr_share_radio = QRadioButton("SharePoint")
+        self.cpr_file_radio = QRadioButton("File")
+        self.cpr_group.addButton(self.cpr_share_radio)
+        self.cpr_group.addButton(self.cpr_file_radio)
+        self.cpr_url = QLineEdit()
+        self.cpr_url.setReadOnly(True)
+        self.cpr_url.setPlaceholderText("No CPR link in the project")
         self.cpr_path = QLineEdit()
         self.cpr_path.setPlaceholderText("Optional: CPR document to check the order against")
+        self.cpr_edit_stack = QStackedWidget()
+        self.cpr_edit_stack.addWidget(self.cpr_url)
+        self.cpr_edit_stack.addWidget(self.cpr_path)
+        self.cpr_btn_stack = QStackedWidget()
+        self.cpr_btn_stack.addWidget(_btn("Edit link...", self._edit_cpr_link, "ghost", "pen", "compact"))
+        self.cpr_btn_stack.addWidget(_btn("Browse...", self._browse_cpr, "ghost", "folder-open", "compact"))
+        self.cpr_btn_stack.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.cpr_share_radio.toggled.connect(self._cpr_source_changed)
         self.lay.addWidget(_field_row(
-            "CPR (.docx, optional)", self.cpr_path,
-            _btn("Browse...", self._browse_cpr, "ghost", "folder-open"),
-            _btn("Run CPR check", self._run_cpr, icon="circle-check"),
-            _btn("Resolve qty...", self._resolve_qty),
-            _btn("Clear CPR check", self._clear_cpr, "text")))
+            "CPR (optional)",
+            _row(self.cpr_share_radio, self.cpr_file_radio, (self.cpr_edit_stack, 1)),
+            self.cpr_btn_stack,
+            _btn("Run CPR check", self._run_cpr, icon="circle-check", size="compact"),
+            _btn("Resolve qty...", self._resolve_qty, size="compact"),
+            _btn("Clear CPR check", self._clear_cpr, "text", size="compact")))
+        self._select_cpr_source()
         self.project_status = ham.label("", "muted")
         self.lay.addWidget(self.project_status)
         self._show_project()
@@ -631,39 +666,50 @@ class ReviewTab(_Page):
         left, ll = _group("Relevant for diagram")
         self.rel = TagTree(("Device", "Qty", "Amps", "Source", "Order part #"),
                            (230, 45, 110, 120, 140))
+        self.rel.setMinimumHeight(120)
         self.rel.itemDoubleClicked.connect(lambda *_: self._edit())
         ll.addWidget(self.rel, 1)
         self.remember_out = QCheckBox("Remember for this part #")
-        ll.addWidget(_row(_btn("Move to Not part", self._move_out, icon="arrow-right", size="small"),
+        ll.addWidget(_row(_btn("Move to Not part", self._move_out, icon="arrow-right", size="compact"),
                           self.remember_out, None,
-                          _btn("Edit qty / amps", self._edit, "ghost", "pen", "small")))
-        ll.addWidget(_row(_btn("Add customer-supplied (DRD)...", self._add_customer, "ghost", "plus", "small"),
-                          _btn("Add custom device...", self._add_custom, "ghost", "plus", "small"), None))
-        ll.addWidget(_row(_btn("Apply DRD §7 pairing", self._pairing, "ghost", "link", "small"), None))
+                          _btn("Edit qty / amps", self._edit, "ghost", "pen", "compact"), spacing=6))
+        ll.addWidget(_row(_btn("Add custom device...", self._add_custom, "ghost", "plus", "compact"),
+                          _btn("Add customer-supplied (DRD)...", self._add_customer, "ghost", "plus", "compact"),
+                          None,
+                          _btn("Apply DRD §7 pairing", self._pairing, "ghost", "link", "compact"), spacing=6))
         pw.addWidget(left)
 
         # ---- right: excluded
         right, rl = _group("Not part of diagram")
         self.exc = TagTree(("Part #", "Description", "Qty", "Reason"), (110, 230, 45, 150))
+        self.exc.setMinimumHeight(120)
         rl.addWidget(self.exc, 1)
-        rl.addWidget(_row(_btn("Map to DRD device...", self._map_drd, icon="arrow-left", size="small"),
-                          _btn("Map as custom...", self._map_custom, "ghost", "arrow-left", "small"), None))
-        rl.addWidget(_row(_btn("Restore device", self._restore, "ghost", "rotate-left", "small"),
-                          _btn("Always ignore this part #", self._ignore, "ghost", "ban", "small"), None))
+        rl.addWidget(_row(_btn("Map to DRD device...", self._map_drd, icon="arrow-left", size="compact"),
+                          _btn("Map as custom...", self._map_custom, "ghost", "arrow-left", "compact"), None,
+                          spacing=6))
+        rl.addWidget(_row(_btn("Restore device", self._restore, "ghost", "rotate-left", "compact"),
+                          _btn("Always ignore this part #", self._ignore, "ghost", "ban", "compact"), None,
+                          spacing=6))
         pw.addWidget(right)
+        for box in (left, right):
+            box.setMinimumSize(box.minimumSizeHint())
+        pw.setMinimumHeight(max(left.minimumHeight(), right.minimumHeight()))
         pw.setStretchFactor(0, 3)
         pw.setStretchFactor(1, 2)
         vsplit.addWidget(pw)
 
         self.cprf, cl = _group("SO vs CPR check (optional)")
-        self.cprt = TagTree(("Status", "Type", "CPR item", "CPR qty", "SO item", "SO qty", "Note"),
-                            (110, 70, 230, 65, 200, 65, 300), multi=False, rows=2)
+        self.cprt = TagTree(("Status", "Type", "Custom", "CPR item", "CPR qty", "SO item",
+                             "SO qty", "Note"),
+                            (110, 70, 65, 230, 65, 200, 65, 300), multi=False, rows=2)
         self.cprt.itemDoubleClicked.connect(lambda *_: self._resolve_qty())
         cl.addWidget(self.cprt, 1)
         vsplit.addWidget(self.cprf)
         vsplit.setStretchFactor(0, 3)
         vsplit.setStretchFactor(1, 1)
         vsplit.setSizes([600, 160])
+        vsplit.setMinimumHeight(pw.minimumHeight() + self.cprf.minimumSizeHint().height()
+                                + vsplit.handleWidth())
         self.lay.addWidget(vsplit, 1)
 
         # ---- bottom: pipettors + log
@@ -674,8 +720,8 @@ class ReviewTab(_Page):
         pl.addWidget(self.pip, 1)
         pb = QVBoxLayout()
         pb.setSpacing(6)
-        pb.addWidget(_btn("Add...", self._add_pip, icon="plus", size="small"))
-        pb.addWidget(_btn("Remove", self._rm_pip, "ghost", "minus", "small"))
+        pb.addWidget(_btn("Add...", self._add_pip, icon="plus", size="compact"))
+        pb.addWidget(_btn("Remove", self._rm_pip, "ghost", "minus", "compact"))
         pb.addStretch(1)
         pl.addLayout(pb)
         lf, lgl = _group("Messages")
@@ -691,12 +737,67 @@ class ReviewTab(_Page):
             "Amber rows need an amperage (double-click to edit). Teal text was added by DRD §7 "
             "pairing. Only part numbers are matched automatically. Red rows came from the CPR and "
             "are not on the SO (add them to the SO). Amber rows in the CPR check need a final "
-            "quantity; green rows are resolved."))
+            "quantity; green rows are resolved. Blue rows in the CPR check are 020 custom parts."))
 
     # ---- helpers
     def say(self, *lines):
         for ln in lines:
             self.log.appendPlainText(ln)
+
+    # ---- CPR source (SharePoint link or downloaded file)
+    def _cpr_link(self):
+        """The SharePoint CPR link: --cpr-url, the project, or the last download."""
+        link = str(getattr(self.app, "cpr_url_override", "") or "").strip()
+        if link:
+            return link
+        folder = self.app.project_folder
+        if not folder:
+            return ""
+        link = project_link.cpr_link(folder)
+        if link:
+            return link
+        try:
+            sources = (project_context.load_so_cpr(folder) or {}).get("sources") or {}
+        except Exception:
+            return ""
+        cpr = sources.get("cpr") or {}
+        if str(cpr.get("kind") or "") == "sharepoint":
+            return str(cpr.get("url") or "").strip()
+        return ""
+
+    def _cpr_source_changed(self, *_):
+        index = 0 if self.cpr_share_radio.isChecked() else 1
+        self.cpr_edit_stack.setCurrentIndex(index)
+        self.cpr_btn_stack.setCurrentIndex(index)
+
+    def _select_cpr_source(self):
+        link = self._cpr_link()
+        self.cpr_url.setText(link)
+        self.cpr_url.setCursorPosition(0)
+        if link:
+            self.cpr_share_radio.setChecked(True)
+        else:
+            self.cpr_file_radio.setChecked(True)
+        self._cpr_source_changed()
+
+    def _edit_cpr_link(self):
+        text, ok = QInputDialog.getText(self, "CPR link", "SharePoint CPR link:",
+                                        QLineEdit.EchoMode.Normal, self.cpr_url.text())
+        if not ok:
+            return
+        link = text.strip()
+        self.cpr_url.setText(link)
+        self.cpr_url.setCursorPosition(0)
+        if link:
+            self.cpr_share_radio.setChecked(True)
+
+    def _set_project_status(self, text):
+        """Set the project line, tinted with the theme accent when custom parts exist."""
+        self.project_status.setText(text)
+        if count_custom(custom_rows(self.s.cpr)):
+            self.project_status.setStyleSheet(f"color: {ham.colors()['accent']};")
+        else:
+            self.project_status.setStyleSheet("")
 
     # ---- project store (.projectdata)
     def _show_project(self):
@@ -733,9 +834,10 @@ class ReviewTab(_Page):
         return str(found)
 
     def _save_to_project(self, cpr_path):
+        total = count_custom(custom_rows(self.s.cpr))
         folder = self._project_folder_for(cpr_path)
         if not folder:
-            self.project_status.setText("Project: (none) - check not saved")
+            self._say_not_saved(total)
             return
         try:
             path = project_link.save_check_to_project(self.s, folder)
@@ -743,7 +845,7 @@ class ReviewTab(_Page):
             self.project_status.setText(f"Could not save check: {ex}")
             return
         if path is None:
-            self.project_status.setText("Project: (none) - check not saved")
+            self._say_not_saved(total)
             return
         status = "Check saved to project (.projectdata)"
         try:
@@ -755,12 +857,19 @@ class ReviewTab(_Page):
         added = int(sync.get("added") or 0)
         if not sync.get("note"):
             note_text = "no project note found"
-        elif added:
-            note_text = f"{added} custom part(s) added to {os.path.basename(sync['note'])}"
         else:
-            note_text = "project note already up to date"
-        self.project_status.setText(f"{status}; {note_text}")
-        self.say(f"{status}; {note_text}")
+            present = max(0, total - added)
+            note_text = (f"{total} custom part(s): {added} added to "
+                         f"{os.path.basename(sync['note'])}, {present} already present")
+        text = f"{status}; {note_text}"
+        self._set_project_status(text)
+        self.say(text)
+
+    def _say_not_saved(self, total):
+        text = (f"Project: (none) - check not saved; {total} custom part(s) "
+                "not written to a project note")
+        self._set_project_status(text)
+        self.say(text)
 
     def refresh(self):
         st = self.s.state
@@ -796,6 +905,9 @@ class ReviewTab(_Page):
         if chk is not None:
             title += (f"  -  Order: {os.path.basename(self.s.order_path) or '(none)'}"
                       f"  |  CPR: {os.path.basename(chk.cpr_path)}")
+            custom_count = count_custom(custom_rows(chk))
+            if custom_count:
+                title += f"  -  {custom_count} custom part(s) (020)"
         self.cprf.setTitle(title)
         if chk is not None:
             for r in chk.rows:
@@ -803,12 +915,13 @@ class ReviewTab(_Page):
                 so_item = " ".join(x for x in (r.so_product_number, r.so_product_name) if x)
                 cpr_qty = f"{r.cpr_qty:g}" if r.cpr_qty is not None else ""
                 so_qty = f"{r.so_qty:g}" if r.so_qty is not None else ""
-                vals = (r.status, r.type, cpr_item, cpr_qty, so_item, so_qty, r.note)
+                custom = "020" if project_context.is_custom_part_number(r.cpr_sk_pn) else ""
+                vals = (r.status, r.type, custom, cpr_item, cpr_qty, so_item, so_qty, r.note)
                 conflict = None
                 if r.status == "Qty mismatch" and r.type == "Device" and r.cpr_sk_pn:
                     conflict = next((c for c in chk.conflicts if c.part_number == r.cpr_sk_pn), None)
                 if conflict is not None and conflict.resolved:
-                    vals = (f"Resolved: {conflict.final}", r.type, cpr_item, cpr_qty,
+                    vals = (f"Resolved: {conflict.final}", r.type, custom, cpr_item, cpr_qty,
                             so_item, so_qty, r.note)
                     self.cprt.add(vals, key=conflict.key, tags=("qtyok",))
                 elif conflict is not None:
@@ -820,7 +933,7 @@ class ReviewTab(_Page):
                 elif r.status in ("Info", "Out of scope"):
                     self.cprt.add(vals, tags=("info",))
                 else:
-                    self.cprt.add(vals)
+                    self.cprt.add(vals, tags=("custom",) if custom else ())
         self.app.mark_stale()
 
     # ---- actions
@@ -953,15 +1066,76 @@ class ReviewTab(_Page):
         p = _open_file(self, "CPR", "Word (*.docx);;All files (*.*)", _initialdir(self.app))
         if p:
             self.cpr_path.setText(p)
+            self.cpr_file_radio.setChecked(True)
+
+    def _download_cpr(self):
+        """Download the SharePoint CPR and return its path ("" when the user stops)."""
+        url = self.cpr_url.text().strip()
+        if not url:
+            _warn(self, "CPR", "Set the SharePoint CPR link first.")
+            return ""
+        folder = self.app.project_folder
+        if folder:
+            dest = project_context.resolve_data_dir(folder)[0] / "sources" / "cpr"
+        else:
+            dest = Path(tempfile.gettempdir()) / "WireDiagramBuilder" / "cpr"
+        self.project_status.setText("Downloading CPR from SharePoint...")
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            path = download.download_cpr(url, dest)
+        except download.DownloadError as ex:
+            return self._cpr_download_failed(dest, ex)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.s.cpr_source = "sharepoint"
+        self.s.cpr_url = url
+        self.cpr_path.setText(str(path))
+        self.say(f"CPR: SharePoint (downloaded {datetime.now():%H:%M}) {path.name}")
+        return str(path)
+
+    def _cpr_download_failed(self, dest, error):
+        """Offer the last downloaded copy or a local file after a failed download."""
+        previous = []
+        if Path(dest).is_dir():
+            previous = sorted(Path(dest).glob("*.docx"),
+                              key=lambda p: p.stat().st_mtime, reverse=True)
+        if previous:
+            last = previous[0]
+            when = datetime.fromtimestamp(last.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            ans = _ask_yes_no_cancel(
+                self, "CPR download failed",
+                f"{error}\n\nUse the last downloaded copy ({last.name}, {when})?\n\n"
+                "Yes = use it, No = switch to Downloaded file, Cancel = stop.")
+            if ans is None:
+                return ""
+            if ans:
+                self.s.cpr_source = "sharepoint"
+                self.s.cpr_url = self.cpr_url.text().strip()
+                self.cpr_path.setText(str(last))
+                self.say(f"CPR: SharePoint (last download {when}) {last.name}")
+                return str(last)
+        else:
+            _warn(self, "CPR download failed", str(error))
+            if not _ask_yes_no(self, "CPR", "Switch to a downloaded file?"):
+                return ""
+        self.cpr_file_radio.setChecked(True)
+        return ""
 
     def _run_cpr(self):
-        p = self.cpr_path.text().strip()
-        if not p or not os.path.exists(p):
-            _warn(self, "CPR", "Choose a CPR .docx file first.")
-            return
+        if self.cpr_share_radio.isChecked():
+            p = self._download_cpr()
+            if not p:
+                return
+        else:
+            p = self.cpr_path.text().strip()
+            if not p or not os.path.exists(p):
+                _warn(self, "CPR", "Choose a CPR .docx file first.")
+                return
+            self.s.cpr_source = "file"
+            self.s.cpr_url = ""
         cpr_dir = os.path.basename(os.path.dirname(os.path.abspath(p)))
         if not self.s.order_path or self.s.cpr_folder_mismatch(p):
-            so = self.s.find_order_for_cpr(p)
+            so = self.s.find_order_for_cpr(p, self.s.cpr_folder(p))
             if self.s.order_path:
                 head = (f"The loaded order is from a different folder than the CPR.\n\n"
                         f"Order: {os.path.basename(os.path.dirname(self.s.order_path))}/"
@@ -993,7 +1167,27 @@ class ReviewTab(_Page):
         self.refresh()
         self.say(f"Order: {os.path.basename(self.s.order_path) or '(none)'} | "
                  f"CPR: {os.path.basename(p)}", *msgs)
+        self.say(*self._custom_lines())
         self._save_to_project(p)
+
+    def _custom_lines(self):
+        """Log lines listing the 020 custom parts the CPR check found."""
+        rows = custom_rows(self.s.cpr)
+        unique = []
+        seen = set()
+        for r in rows:
+            pn = project_context.normalize_pn(r.cpr_sk_pn)
+            if pn in seen:
+                continue
+            seen.add(pn)
+            unique.append(r)
+        if not unique:
+            return ["Custom parts (020) in CPR: none"]
+        lines = [f"Custom parts (020) in CPR: {len(unique)}"]
+        for r in unique[:20]:
+            qty = f"{r.cpr_qty:g}" if r.cpr_qty is not None else ""
+            lines.append(f"  {r.cpr_sk_pn}  {r.cpr_part_name}  qty {qty}")
+        return lines
 
     def _resolve_qty(self):
         chk = self.s.cpr
@@ -1411,11 +1605,42 @@ PAGES = [("1. Review order", "list-check", "Review order"),
          ("DRD", "database", "Device Reference Database")]
 
 
+class _FitScroll(QScrollArea):
+    """Fills the window with the page, scrolling only when the window is below its minimum height."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidget(page)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        page = self.widget()
+        need = page.minimumSizeHint()
+        bar = self.verticalScrollBar().sizeHint().width()
+        width, height = self.width(), self.height()
+
+        def need_height(w):
+            lay = page.layout()
+            if lay is not None and lay.hasHeightForWidth():
+                return max(need.height(), lay.totalMinimumHeightForWidth(w))
+            return need.height()
+
+        if need_height(width) > height:
+            width -= bar
+        width = max(width, need.width())
+        if width > self.width():
+            height -= bar
+        page.resize(width, max(height, need_height(width)))
+
+
 class MainWindow(QMainWindow):
-    def __init__(self, session: Session, settings: QSettings | None = None, project_folder=None):
+    def __init__(self, session: Session, settings: QSettings | None = None, project_folder=None,
+                 cpr_url=None):
         super().__init__()
         self.session = session
         self.settings = settings or QSettings(*SETTINGS)
+        self.cpr_url_override = str(cpr_url or "").strip()
         folder = str(project_folder or "").strip().strip('"')
         self.project_folder = os.path.normpath(folder) if folder and os.path.isdir(folder) else ""
         self.session.project_folder = self.project_folder
@@ -1453,7 +1678,8 @@ class MainWindow(QMainWindow):
         self.review = ReviewTab(self)
         self.diagram = DiagramTab(self)
         self.drd_tab = DRDTab(self)
-        for page in (self.review, self.analysis, self.diagram, self.drd_tab):
+        review_scroll = _FitScroll(self.review)
+        for page in (review_scroll, self.analysis, self.diagram, self.drd_tab):
             self.stack.addWidget(page)
         self.nav.currentChanged.connect(self._go)
         self._sync_mode_button()
@@ -1493,7 +1719,7 @@ class MainWindow(QMainWindow):
         self.review.say(self.session.version_line())
 
 
-def main(project_folder=None):
+def main(project_folder=None, cpr_url=None):
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
     settings = QSettings(*SETTINGS)
@@ -1503,7 +1729,7 @@ def main(project_folder=None):
     except Exception as ex:
         _msg(None, QMessageBox.Icon.Critical, APP_TITLE, f"Could not load the DRD:\n{ex}")
         return
-    win = MainWindow(session, settings, project_folder=project_folder)
+    win = MainWindow(session, settings, project_folder=project_folder, cpr_url=cpr_url)
     win.show()
     app.exec()
 

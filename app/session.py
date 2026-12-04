@@ -99,6 +99,8 @@ class Session:
         self.moved = set()          # load keys the user moved in the Circuits table
         self.project_folder = ""    # --project-folder, or the folder the user approved
         self.project_save_choice = None   # None = not asked yet, True/False = answer
+        self.cpr_source = "file"    # "file" or "sharepoint"
+        self.cpr_url = ""           # the SharePoint link the CPR came from
 
     @classmethod
     def open(cls):
@@ -257,16 +259,24 @@ class Session:
         self.result = None
 
     # ---- CPR check ------------------------------------------------------
+    def cpr_folder(self, cpr_path):
+        """Folder a CPR belongs to: the project folder for a SharePoint download."""
+        if self.cpr_source == "sharepoint" and self.project_folder:
+            return self.project_folder
+        return os.path.dirname(os.path.abspath(cpr_path))
+
     def cpr_folder_mismatch(self, cpr_path):
         if not self.order_path:
             return False
         a = os.path.normcase(os.path.dirname(os.path.abspath(self.order_path)))
-        b = os.path.normcase(os.path.dirname(os.path.abspath(cpr_path)))
+        b = os.path.normcase(os.path.abspath(self.cpr_folder(cpr_path)))
+        if self.cpr_source == "sharepoint" and self.project_folder:
+            return a != b and not a.startswith(b + os.sep)
         return a != b
 
     @staticmethod
-    def find_order_for_cpr(cpr_path):
-        d = os.path.dirname(os.path.abspath(cpr_path))
+    def find_order_for_cpr(cpr_path, folder=""):
+        d = folder or os.path.dirname(os.path.abspath(cpr_path))
         try:
             names = sorted(os.listdir(d))
         except OSError:
