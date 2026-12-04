@@ -76,13 +76,19 @@ def save_check_to_project(session, project_folder, app_version="") -> Path | Non
     if not so_lines:
         so_lines = _read_so_lines(Path(so_path))
     cpr = read_cpr(cpr_path)
+    sources = {
+        "so": project_context.snapshot_source(project_folder, so_path),
+        "cpr": project_context.snapshot_source(project_folder, cpr_path),
+    }
+    if str(getattr(session, "cpr_source", "file") or "file") == "sharepoint":
+        sources["cpr"]["kind"] = "sharepoint"
+        sources["cpr"]["url"] = str(getattr(session, "cpr_url", "") or "")
+    else:
+        sources["cpr"]["kind"] = "file"
     so_cpr = {
         "run_at": _now_iso(),
         "tool": WRITTEN_BY,
-        "sources": {
-            "so": project_context.snapshot_source(project_folder, so_path),
-            "cpr": project_context.snapshot_source(project_folder, cpr_path),
-        },
+        "sources": sources,
         "so_lines": [_json_safe(dataclasses.asdict(line)) for line in so_lines],
         "cpr_parts": [_json_safe(dataclasses.asdict(part)) for part in cpr.parts],
         "check": {
@@ -113,6 +119,29 @@ def sync_note(project_folder) -> dict:
     )
 
 
+def cpr_link(project_folder) -> str:
+    """The project's SharePoint CPR link: project.json links.cpr, else the note's cpr:."""
+    if not project_folder:
+        return ""
+    project = None
+    url = ""
+    try:
+        project = project_context.load_project(project_folder)
+        url = str(((project or {}).get("links") or {}).get("cpr") or "")
+    except Exception:
+        url = ""
+    if not url:
+        try:
+            note = project_context.find_note(project_folder, project)
+            if note is not None:
+                value = project_context.read_note_frontmatter(note).get("cpr")
+                url = value if isinstance(value, str) else ""
+        except Exception:
+            url = ""
+    url = url.strip()
+    return url if url.lower().startswith(("http://", "https://")) else ""
+
+
 def record_output(project_folder, key, path) -> bool:
     """Set outputs.<key> in so_cpr.json without rotating the history."""
     if not project_folder or key not in OUTPUT_KEYS:
@@ -129,4 +158,4 @@ def record_output(project_folder, key, path) -> bool:
     return True
 
 
-__all__ = ["save_check_to_project", "sync_note", "record_output", "WRITTEN_BY"]
+__all__ = ["save_check_to_project", "sync_note", "record_output", "cpr_link", "WRITTEN_BY"]
