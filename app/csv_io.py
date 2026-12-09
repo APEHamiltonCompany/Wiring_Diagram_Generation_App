@@ -1,5 +1,5 @@
 """
-csv_io.py - Power Distribution CSV reader / writer (schema 2.0).
+csv_io.py - Power Distribution CSV reader / writer (schema 2.1).
 
 The CSV is the hand-off between the two app modes:
 
@@ -19,7 +19,10 @@ Sections
 # [DEVICES]     one row per physical unit that appears on the diagram
 # [CIRCUITS]    one row per circuit
 # [CONNECTIONS] every line the diagram draws (power and communication)
+# [UTILITIES]   air / water / E-STOP / gases per device (top-down diagram only)
 
+Schema 2.1 changes (from 2.0):
+  * Optional UTILITIES section. It is only written when the model has rows.
 Schema 2.0 changes (from 1.0):
   * DEVICES has an ``id`` column (unique per unit). CONNECTIONS refer to ids.
   * DEVICES adds role, parent, drd_name, section, width, height, plugs.
@@ -36,7 +39,7 @@ import io
 from dataclasses import dataclass, field, asdict
 from typing import Optional
 
-SCHEMA_VERSION = "2.0"
+SCHEMA_VERSION = "2.1"
 
 DEVICE_COLUMNS = [
     "id", "name", "drd_name", "part_number", "qty", "amperage", "plugs",
@@ -52,6 +55,7 @@ CIRCUIT_COLUMNS = [
 CONNECTION_COLUMNS = [
     "source", "source_port", "target", "target_port", "type", "label",
 ]
+UTILITY_COLUMNS = ["device_id", "air_psi", "water", "estop", "gases", "notes"]
 CONNECTION_TYPES = ("power", "usb", "serial", "ethernet", "periphery")
 
 
@@ -115,11 +119,27 @@ class ConnectionRow:
 
 
 @dataclass
+class UtilityRow:
+    device_id: str = ""
+    air_psi: str = ""           # blank = no air
+    water: str = ""             # blank = none, else free text (e.g. "DI water")
+    estop: bool = False         # device is on the E-STOP / safety circuit
+    gases: str = ""             # e.g. "N2; CO2"
+    notes: str = ""
+
+    def to_csv(self):
+        d = asdict(self)
+        d["estop"] = "yes" if self.estop else "no"
+        return d
+
+
+@dataclass
 class PowerModel:
     meta: dict = field(default_factory=dict)
     devices: list = field(default_factory=list)
     circuits: list = field(default_factory=list)
     connections: list = field(default_factory=list)
+    utilities: list = field(default_factory=list)
 
     @property
     def pipettor(self):
@@ -189,6 +209,13 @@ def to_csv_text(model: PowerModel) -> str:
         row = asdict(cn)
         w.writerow([_flat(row.get(col, "")) for col in CONNECTION_COLUMNS])
     w.writerow([])
+    if model.utilities:
+        w.writerow(["# [UTILITIES]"])
+        w.writerow(UTILITY_COLUMNS)
+        for u in model.utilities:
+            row = u.to_csv()
+            w.writerow([_flat(row.get(col, "")) for col in UTILITY_COLUMNS])
+        w.writerow([])
     return buf.getvalue()
 
 
@@ -249,6 +276,8 @@ def read_csv_text(text: str) -> PowerModel:
         elif cur == "CONNECTIONS":
             model.connections.append(ConnectionRow(
                 **{k: (rec.get(k) or "").strip() for k in CONNECTION_COLUMNS}))
+        elif cur == "UTILITIES":
+            model.utilities.append(_utility_from_rec(rec))
     _fill_ids(model)
     return model
 
@@ -321,3 +350,10 @@ def _circuit_from_rec(rec) -> CircuitRow:
                       load_a=_to_float(g("load_a")) or 0.0,
                       headroom_a=_to_float(g("headroom_a")) or 0.0,
                       power_strip=g("power_strip") or "No", devices=g("devices"))
+
+
+def _utility_from_rec(rec) -> UtilityRow:
+    g = lambda k: (rec.get(k) or "").strip()
+    return UtilityRow(device_id=g("device_id"), air_psi=g("air_psi"),
+                      water=g("water"), estop=_to_bool(g("estop"), False),
+                      gases=g("gases"), notes=g("notes"))

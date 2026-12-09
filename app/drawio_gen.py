@@ -616,6 +616,22 @@ class DrawioGenerator:
             self._port(P, body, "P SKT", "P SKT", 20, ac_y + 140, 50, 20, origin=o)
         return H
 
+    def pipettor_block(self, pip):
+        """(w, h, child Nodes) of the detailed pipettor block drawn at (0, 0); the
+        child coordinates are relative to the body. Needs _plan() to have run."""
+        saved = (self._id, self.nodes, self.port_id, self.port_rect, self.rect, self.col_of,
+                 self.cell)
+        self.nodes, self.port_id, self.port_rect = [], {}, {}
+        self.rect, self.col_of, self.cell = {}, {}, {}
+        try:
+            build = self._build_star if self.ptype.get(pip.id) == "STAR" else self._build_vantage
+            h = build(pip, 0, 0)
+            body = self.cell[pip.id]
+            return 90, h, [n for n in self.nodes if n.parent == body]
+        finally:
+            (self._id, self.nodes, self.port_id, self.port_rect, self.rect, self.col_of,
+             self.cell) = saved
+
     # ---- PCs + hubs ------------------------------------------------------
     def _pc_block(self, pc, x, y):
         w, h = _w(pc), _h(pc, 80)

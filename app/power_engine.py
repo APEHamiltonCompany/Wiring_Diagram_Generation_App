@@ -96,6 +96,7 @@ class Unit:
     parent: str = ""          # parent unit id
     note: str = ""
     pip: object = None        # PipettorChoice for pipettor units
+    dev_key: str = ""         # review key of the SelectedDevice this unit came from
     plugs: int = 0
     extra_load: float = 0.0   # added by children ("Adds xA to ...")
     custom: bool = False
@@ -236,7 +237,8 @@ class PowerEngine:
                 u = Unit(self._new_id(d.name), d.name, rec, role,
                          rec.get("category") or "off_deck", None,
                          rec.get("power_cable", "") or "", rec.get("comm_cable", "") or "",
-                         d.source, ", ".join(d.lines), note=d.note, custom=d.is_custom)
+                         d.source, ", ".join(d.lines), note=d.note, custom=d.is_custom,
+                         dev_key=d.key)
                 if role == "powered":
                     u.plugs = count_power_plugs(u.power_cable)
                     u.amperage = self._amperage(d, rec)

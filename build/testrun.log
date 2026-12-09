@@ -1,0 +1,28 @@
+....C:\Users\Anthony.Zunino\AppData\Local\Programs\Python\Python312\Lib\site-packages\openpyxl\worksheet\_reader.py:329: UserWarning: Data Validation extension is not supported and will be removed
+  warn(msg)
+...........................s.........................................................s........................................................
+----------------------------------------------------------------------
+Ran 146 tests in 13.475s
+
+OK (skipped=2)
+
+Genentech_QCVANTAGE_WD_WIP (1).drawio                        | Proteus_QCVANTAGE_UTILITIES              | n=44 edges=42 extent=1730x839 fill=34% nn_gap med=20 p90=32 biggest=80x640
+Genentech_QCVANTAGE_WD_WIP (1).drawio                        | utilities_old                            | n=40 edges=39 extent=1880x1070 fill=24% nn_gap med=40 p90=90 biggest=80x640
+Proteus_ExpressionVANTAGE_WiringDiagram_COMMUNICATION_V1.0.0 | Layout                                   | n=72 edges=74 extent=1970x1451 fill=31% nn_gap med=14 p90=43 biggest=268x265
+Proteus_ExpressionVANTAGE_WiringDiagram_COMMUNICATION_V1.0.4 | Layout                                   | n=76 edges=88 extent=1970x1451 fill=32% nn_gap med=15 p90=36 biggest=268x265
+Proteus_ExpressionVANTAGE_WiringDiagram_UTILITIES_V1.0.3 (1) | Layout                                   | n=85 edges=89 extent=1895x1500 fill=34% nn_gap med=11 p90=31 biggest=268x265
+Proteus_ExpressionVANTAGE_WiringDiagram_UTILITIES_V1.1.2_WIT | Layout                                   | n=95 edges=99 extent=2345x1461 fill=32% nn_gap med=14 p90=35 biggest=268x265
+Proteus_PurificationAKTA_WiringDiagram_UTILITIES_V1.0.2.draw | Layout                                   | n=78 edges=83 extent=1970x1451 fill=32% nn_gap med=13 p90=39 biggest=268x265
+UpdatedTest_TopDown_Layout_ConnectionsAdded.drawio           | SalesOrderConfirmation_SO-300780-1_UTILI | n=19 edges=13 extent=1200x760 fill=18% nn_gap med=30 p90=60 biggest=90x410
+UpdatedTest_TopDown_Layout_ConnectionsAdded.drawio           | SalesOrderConfirmation_SO-300780-1_COMMU | n=12 edges=11 extent=1200x740 fill=15% nn_gap med=60 p90=100 biggest=90x410
+test_topDownWDconnectionsAdded.drawio                        | SalesOrderConfirmation_SO-300780-1_UTILI | n=42 edges=31 extent=2030x1300 fill=16% nn_gap med=60 p90=70 biggest=90x410
+test_topDownWDconnectionsAdded.drawio                        | SalesOrderConfirmation_SO-300780-1_COMMU | n=29 edges=26 extent=1710x1300 fill=17% nn_gap med=60 p90=70 biggest=90x410
+
+UpdatedTest_TopDown_Layout.dra compact=False wdb-utilities        n=19 edges=13 extent=1310x560 fill=22% nn_gap med=20 p90=40 biggest=90x410 unrouted=0
+UpdatedTest_TopDown_Layout.dra compact=False wdb-communications   n=12 edges=11 extent=1230x650 fill=17% nn_gap med=40 p90=70 biggest=90x410 unrouted=0
+UpdatedTest_TopDown_Layout.dra compact=True  wdb-utilities        n=19 edges=13 extent=1310x560 fill=22% nn_gap med=20 p90=40 biggest=90x410 unrouted=0
+UpdatedTest_TopDown_Layout.dra compact=True  wdb-communications   n=12 edges=11 extent=1230x650 fill=17% nn_gap med=40 p90=70 biggest=90x410 unrouted=0
+test_topDownWD.drawio          compact=False wdb-utilities        n=42 edges=31 extent=1820x1000 fill=24% nn_gap med=30 p90=40 biggest=90x410 unrouted=0
+test_topDownWD.drawio          compact=False wdb-communications   n=29 edges=26 extent=1620x890 fill=26% nn_gap med=30 p90=40 biggest=90x410 unrouted=0
+test_topDownWD.drawio          compact=True  wdb-utilities        n=42 edges=31 extent=1820x1000 fill=24% nn_gap med=30 p90=40 biggest=90x410 unrouted=0
+test_topDownWD.drawio          compact=True  wdb-communications   n=29 edges=26 extent=1620x890 fill=26% nn_gap med=30 p90=40 biggest=90x410 unrouted=0

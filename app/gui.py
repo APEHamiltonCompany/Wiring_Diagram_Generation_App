@@ -18,7 +18,9 @@ All logic lives in session.py; this file only draws widgets.
 """
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 import tempfile
 import traceback
@@ -35,7 +37,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import hamilton_qt_theme as ham
-from .session import Session, rebuild_drd, HHS_MODES, HHS_MODE_LABELS, APP_VERSION
+from .session import (Session, rebuild_drd, HHS_MODES, HHS_MODE_LABELS, APP_VERSION, NeedsCsv)
+from .csv_io import UtilityRow
+from .drd import user_data_dir
 from . import review as rv
 from . import user_devices as udb
 from . import project_context
@@ -136,6 +140,20 @@ def _float_or_none(s):
     if not s:
         return None
     return float(s)
+
+
+def _next_revision(path):
+    """Next revision of a file name: _V1.0.3 -> _V1.0.4, _rev2 -> _rev3, else _rev2."""
+    stem, ext = os.path.splitext(path)
+    m = re.search(r"_V(\d+(?:\.\d+)*)$", stem, re.IGNORECASE)
+    if m:
+        parts = m.group(1).split(".")
+        parts[-1] = str(int(parts[-1]) + 1)
+        return stem[:m.start(1)] + ".".join(parts) + ext
+    m = re.search(r"_rev(\d+)$", stem, re.IGNORECASE)
+    if m:
+        return stem[:m.start(1)] + str(int(m.group(1)) + 1) + ext
+    return f"{stem}_rev2{ext}"
 
 
 def _btn(text, slot=None, variant="secondary", icon=None, size="medium"):
@@ -268,6 +286,26 @@ class TagTree(QTreeWidget):
     def repaint_tags(self):
         for it in self.all_items():
             self._paint(it)
+
+
+def _prefs_path():
+    return os.path.join(user_data_dir(), "topdown_prefs.json")
+
+
+def _load_prefs():
+    try:
+        with open(_prefs_path(), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_prefs(d):
+    try:
+        with open(_prefs_path(), "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except OSError:
+        pass
 
 
 # ==========================================================================
@@ -1267,7 +1305,8 @@ class AnalysisTab(_Page):
         cl.addWidget(_row(QLabel("Move selected load(s) to:"), self.pin_cb,
                           _btn("Move", self._pin, icon="arrow-right", size="small"), None))
         cl.addWidget(_row(_btn("Swap 2 loads", self._swap, "ghost", "arrows-left-right", "small"),
-                          _btn("Clear moves", self._clear, "text", "eraser", "small"), None))
+                          _btn("Clear moves", self._clear, "text", "eraser", "small"),
+                          _btn("Remove selected", self._remove, "danger", "trash-can", "small"), None))
         mid.addWidget(cf)
 
         rf = QWidget()
@@ -1319,6 +1358,18 @@ class AnalysisTab(_Page):
         o.over_80_approved = self.over.isChecked()
         o.always_power_strip = self.strip.isChecked()
 
+    def load_options(self):
+        """Set the option widgets from the session (the inverse of _sync_options)."""
+        o = self.s.options
+        self.refresh_choices()
+        self.project.setText(o.project_name or "")
+        self.fac["20A" if str(o.facility_circuit).startswith("20") else "15A"].setChecked(True)
+        self.pc_cb.setCurrentText(o.main_pc or "(from order)")
+        self.hhs.setCurrentText(HHS_MODE_LABELS.get(o.hhs_mode, HHS_MODE_LABELS["auto"]))
+        self.iso.setChecked(bool(o.isolate_vantage))
+        self.over.setChecked(bool(o.over_80_approved))
+        self.strip.setChecked(bool(o.always_power_strip))
+
     def run(self):
         if not self.s.state.pipettors and not _ask_yes_no(
                 self, "No pipettor", "No pipettor selected. Run anyway?"):
@@ -1338,6 +1389,7 @@ class AnalysisTab(_Page):
         if res is None:
             return
         pins = self.s.moved
+        shown, children = set(), set()
         targets = [f"Circuit {c.num}" for c in res.circuits] + ["New circuit"]
         cur = self.pin_cb.currentText()
         self.pin_cb.clear()
@@ -1351,10 +1403,26 @@ class AnalysisTab(_Page):
             parent = self.ct.add((f"Circuit {c.num} ({c.rating}, {pct:.0f}%)", f"{c.load:.1f}",
                                   c.connections, note), key=f"C{c.num}", tags=tag)
             for ld in c.loads:
-                self.ct.add((ld.key, f"{ld.amps:.1f}", ld.plugs,
-                             "moved by user" if ld.key in pins else ""),
-                            key="L:" + ld.key, tags=("pinned",) if ld.key in pins else (),
-                            parent=parent)
+                row = self.ct.add((ld.key, f"{ld.amps:.1f}", ld.plugs,
+                                   "moved by user" if ld.key in pins else ""),
+                                  key="L:" + ld.key, tags=("pinned",) if ld.key in pins else (),
+                                  parent=parent)
+                shown.add(ld.unit.id)
+                if ld.unit.id in children:
+                    continue
+                children.add(ld.unit.id)
+                for ch in res.units:
+                    if ch.parent == ld.unit.id:
+                        self.ct.add((ch.id, f"{ch.load:.1f}", ch.plugs, "child device"),
+                                    key="U:" + ch.id, tags=("info",), parent=row)
+                        shown.add(ch.id)
+        on_circuit = {ld.unit.id for c in res.circuits for ld in c.loads}
+        rest = [u for u in res.units if u.id not in on_circuit and u.id not in shown]
+        if rest:
+            parent = self.ct.add(("Not on a circuit", "", "", ""), key="NC", tags=("info",))
+            for u in rest:
+                self.ct.add((u.id, f"{u.load:.1f}", u.plugs, u.role),
+                            key="U:" + u.id, tags=("info",), parent=parent)
         self.ct.expandAll()
         for i in res.issues:
             self.issues.add((i,), tags=("over",))
@@ -1403,6 +1471,56 @@ class AnalysisTab(_Page):
         self.s.clear_pins()
         self.show_result()
 
+    def _remove(self):
+        res = self.s.result
+        if res is None:
+            _info(self, "Remove selected", "Run the analysis first.")
+            return
+        ids, seen = [], set()
+        for k in self.ct.selected_keys():
+            if k.startswith("L:"):
+                found = [k[2:].split("#plug")[0]]
+            elif k.startswith("U:"):
+                found = [k[2:]]
+            elif k.startswith("C"):
+                try:
+                    num = int(k[1:])
+                except ValueError:
+                    continue
+                found = [ld.unit.id for c in res.circuits if c.num == num for ld in c.loads]
+            else:
+                continue
+            for uid in found:
+                if uid not in seen:
+                    seen.add(uid)
+                    ids.append(uid)
+        if not ids:
+            self._set_status("Select one or more items to remove.", "warning")
+            return
+        kids = [u for u in res.units if u.parent in seen and u.id not in seen]
+        text = "Remove these units from the analysis?\n\n" + "\n".join(ids[:15])
+        if len(ids) > 15:
+            text += f"\n... and {len(ids) - 15} more"
+        if kids:
+            ans = _ask_yes_no_cancel(self, "Remove selected",
+                                     text + f"\n\nAlso remove {len(kids)} child device(s)?")
+            if ans is None:
+                return
+            with_children = bool(ans)
+        else:
+            if not _ask_ok_cancel(self, "Remove selected", text):
+                return
+            with_children = False
+        try:
+            msgs = self.s.remove_units(ids, with_children)
+        except Exception as ex:
+            _warn(self, "Remove selected", str(ex) or ex.__class__.__name__)
+            return
+        self.app.review.refresh()
+        self.show_result()
+        for m in msgs:
+            self.app.review.say(m)
+
     def _export(self):
         name = (self.s.options.project_name or "power_distribution").replace(" ", "_")
         p = _save_file(self, "Export Power Distribution CSV", "CSV (*.csv)",
@@ -1430,9 +1548,104 @@ class AnalysisTab(_Page):
 # ==========================================================================
 # Tab 3 - Diagram
 # ==========================================================================
+class UtilitiesDialog(_Dialog):
+    """Per-device air / water / E-STOP / gases for the top-down diagram."""
+
+    def __init__(self, master, model, util):
+        super().__init__(master, "Utilities (top-down diagram)")
+        self.model = model
+        self.rows = {}
+        for d in model.devices:
+            u = util.get(d.id)
+            self.rows[d.id] = UtilityRow(
+                d.id, u.air_psi if u else "", u.water if u else "",
+                bool(u.estop) if u else False, u.gases if u else "", u.notes if u else "")
+        lay = QVBoxLayout(self.body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.tree = TagTree(("Device", "Air PSI", "Water", "E-STOP", "Gases", "Notes"),
+                            (240, 70, 110, 70, 110, 160), multi=False, rows=16)
+        self.tree.setMinimumWidth(800)
+        self.tree.itemSelectionChanged.connect(self._load)
+        lay.addWidget(self.tree, 1)
+        self.air, self.water, self.gases, self.notes = (QLineEdit() for _ in range(4))
+        self.estop = QCheckBox("On the E-STOP circuit")
+        form = QWidget()
+        g = _grid(form)
+        g.addWidget(ham.field("Air PSI", self.air), 0, 0)
+        g.addWidget(ham.field("Water", self.water), 0, 1)
+        g.addWidget(ham.field("Gases (; separated)", self.gases), 0, 2)
+        g.addWidget(ham.field("Notes", self.notes), 1, 0, 1, 2)
+        g.addWidget(self.estop, 1, 2)
+        lay.addWidget(form)
+        lay.addWidget(_row(_hint("Select a device, edit the fields, then Apply."), None,
+                           _btn("Apply", self._apply)))
+        self._fill()
+        self.buttons()
+
+    def _values(self, r):
+        return (r.device_id, r.air_psi, r.water, "yes" if r.estop else "", r.gases, r.notes)
+
+    def _fill(self):
+        self.tree.clear()
+        for d in self.model.devices:
+            self.tree.add(self._values(self.rows[d.id]), key=d.id)
+
+    def _current(self):
+        keys = self.tree.selected_keys()
+        return keys[0] if keys else None
+
+    def _load(self):
+        k = self._current()
+        if k is None:
+            return
+        r = self.rows[k]
+        self.air.setText(r.air_psi)
+        self.water.setText(r.water)
+        self.gases.setText(r.gases)
+        self.notes.setText(r.notes)
+        self.estop.setChecked(bool(r.estop))
+
+    def _apply(self):
+        k = self._current()
+        if k is None:
+            _info(self, "Edit utilities", "Select a device first.")
+            return
+        r = self.rows[k]
+        r.air_psi = self.air.text().strip()
+        r.water = self.water.text().strip()
+        r.gases = self.gases.text().strip()
+        r.notes = self.notes.text().strip()
+        r.estop = self.estop.isChecked()
+        for it in self.tree.selectedItems():
+            for c, v in enumerate(self._values(r)):
+                it.setText(c, str(v))
+
+    def _ok(self):
+        self.finish(self.rows)
+
+
 class DiagramTab(_Page):
     def __init__(self, app):
         super().__init__(app)
+        ed, el = _group("Edit existing diagram")
+        self.edit_status = ham.label("", "muted")
+        self.edit_status.setWordWrap(True)
+        el.addWidget(_row(_btn("Edit existing diagram...", self._edit_existing, "primary", "pen",
+                               "compact"), None))
+        el.addWidget(self.edit_status)
+        self.lay.addWidget(ed)
+        sty, sl = _group("Diagram style", QHBoxLayout)
+        self.rb_std = QRadioButton("Standard (columns)")
+        self.rb_td = QRadioButton("Top-down view")
+        self.rb_std.setChecked(True)
+        self._style_group = QButtonGroup(self)
+        self._style_group.addButton(self.rb_std)
+        self._style_group.addButton(self.rb_td)
+        self._style_group.buttonClicked.connect(lambda _b: self._style_changed())
+        sl.addWidget(self.rb_std)
+        sl.addWidget(self.rb_td)
+        sl.addStretch(1)
+        self.lay.addWidget(sty)
         top, tl = _group("Source", QGridLayout)
         tl.setHorizontalSpacing(12)
         self.rb_cur = QRadioButton("Current analysis")
@@ -1454,9 +1667,27 @@ class DiagramTab(_Page):
         tl.addWidget(_row(None, self.btn_open,
                           _btn("Generate .drawio...", self._gen, "primary", "file-export")),
                      2, 0, 1, 3)
+        self.top = top
         self.lay.addWidget(top)
+        self.td, tdl = _group("Top-down view")
+        self.include_ref = QCheckBox("Include standard diagram page")
+        self.compact = QCheckBox("Compact spacing")
+        self.compact.setChecked(True)
+        self.compact.setToolTip("Close up empty rows and columns in the generated diagram. "
+                                "Blocks keep their order; the layout file is not changed.")
+        tdl.addWidget(_hint("Uses the current analysis. Create a layout, arrange the blocks in "
+                            "draw.io and save, then click Add connections."))
+        self.btn_layout = _btn("Create layout...", self._create_layout)
+        tdl.addWidget(_row(_btn("Edit utilities...", self._utilities, "ghost"),
+                           self.btn_layout,
+                           _btn("Open layout", self._open_layout, "ghost"),
+                           self.include_ref, self.compact, None,
+                           _btn("Add connections...", self._add_connections, "primary")))
+        self.td.setVisible(False)
+        self.lay.addWidget(self.td)
         self.txt = _text_view(24)
         self.lay.addWidget(self.txt, 1)
+        self._edit_warned = False
         self.refresh_source()
 
     def _src(self):
@@ -1464,6 +1695,68 @@ class DiagramTab(_Page):
 
     def _set_src(self, v):
         (self.rb_cur if v == "current" else self.rb_csv).setChecked(True)
+
+    def _style_changed(self):
+        td = self.rb_td.isChecked()
+        self.td.setVisible(td)
+        self.top.setVisible(not td)
+
+    def refresh_edit_mode(self):
+        edit = bool(self.s.edit_source) and self.s.edit_kind in ("topdown", "layout")
+        self.btn_layout.setText("Update layout..." if edit else "Create layout...")
+
+    def _edit_warning(self):
+        if not self.s.edit_source or self._edit_warned:
+            return
+        self._edit_warned = True
+        self.app.review.say("Lines or notes drawn by hand on the old diagram are not carried "
+                            "over; block positions are.")
+
+    def _default_dir(self):
+        src = self.s.edit_source
+        return os.path.dirname(src) if src else _initialdir(self.app)
+
+    def _default_name(self, name):
+        return os.path.basename(_next_revision(self.s.edit_source)) if self.s.edit_source else name
+
+    def _edit_existing(self, path=None):
+        s = self.s
+        if (s.state.relevant or s.state.pipettors or s.result is not None) and not _ask_yes_no(
+                self, "Edit existing diagram",
+                "Replace the current work with the diagram's contents?"):
+            return
+        if not path:
+            path = _open_file(self, "Edit existing diagram", "draw.io diagrams (*.drawio *.xml)",
+                              _initialdir(self.app))
+            if not path:
+                return
+        try:
+            imp = s.open_diagram(path)
+        except NeedsCsv as ex:
+            _info(self, "Edit existing diagram",
+                  "This diagram has no device list embedded (it was made before edit support).\n\n"
+                  "Pick the power distribution CSV that belongs to it.")
+            csv_path = _open_file(self, "Power Distribution CSV", "CSV (*.csv)", ex.folder)
+            if not csv_path:
+                return
+            try:
+                imp = s.open_diagram(path, csv_path)
+            except Exception as ex2:
+                _warn(self, "Edit existing diagram", str(ex2) or ex2.__class__.__name__)
+                return
+        except Exception as ex:
+            _warn(self, "Edit existing diagram", str(ex) or ex.__class__.__name__)
+            return
+        self.app.load_from_session()
+        kind = "top-down" if s.edit_kind in ("topdown", "layout") else "standard"
+        self.edit_status.setText(
+            f"Editing: {os.path.basename(path)} ({kind})"
+            + (" - full state restored" if imp.session
+               else " - rebuilt from CSV; excluded lines and CPR results not restored"))
+        for w in imp.warnings:
+            self.app.review.say(w)
+        self.app.review.say(f"Opened {os.path.basename(path)} for editing.")
+        self.app.nav.setCurrent(0)
 
     def refresh_source(self):
         ok = self.s.can_export()
@@ -1516,7 +1809,7 @@ class DiagramTab(_Page):
     def _gen(self):
         name = (self.s.options.project_name or "wiring_diagram").replace(" ", "_")
         p = _save_file(self, "Save wiring diagram", "draw.io (*.drawio)",
-                       f"{name}_Wiring_Diagram.drawio", _initialdir(self.app))
+                       self._default_name(f"{name}_Wiring_Diagram.drawio"), self._default_dir())
         if not p:
             return
         try:
@@ -1530,6 +1823,7 @@ class DiagramTab(_Page):
         self.last = p
         self.btn_open.setEnabled(True)
         _record_output(self.app, "drawio", p)
+        self._edit_warning()
         if _ask_yes_no(self, "Saved", f"Saved {p}\n\nOpen it now?"):
             self._open()
 
@@ -1537,15 +1831,146 @@ class DiagramTab(_Page):
         if not self.last or not os.path.exists(self.last):
             _warn(self, "Open diagram", "Generate a diagram first.")
             return
+        self._open_path(self.last)
+
+    def _open_path(self, path):
         try:
             if hasattr(os, "startfile"):
-                os.startfile(self.last)
+                os.startfile(path)
             else:
                 import subprocess
-                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", self.last])
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
         except OSError as ex:
             _msg(self, QMessageBox.Icon.Critical, "Could not open diagram",
-                 f"{ex}\n\nIs draw.io installed and set as the app for .drawio files?\n\n{self.last}")
+                 f"{ex}\n\nIs draw.io installed and set as the app for .drawio files?\n\n{path}")
+
+    # ---- top-down view --------------------------------------------------
+    def _project(self):
+        return (self.s.options.project_name or "System").replace(" ", "_")
+
+    def _utilities(self):
+        try:
+            model = self.s.topdown_model()
+        except Exception:
+            _info(self, "Top-down view", "Run the analysis first.")
+            return
+        try:
+            util = self.s.get_utilities(model)
+        except Exception as ex:
+            _err(self, "Utilities", ex)
+            return
+        res = UtilitiesDialog(self, model, util).run()
+        if res is not None:
+            self.s.set_utilities(res)
+
+    def _create_layout(self):
+        name = f"{self._project()}_TopDown_Layout.drawio"
+        if self.s.edit_kind == "layout":
+            name = self._default_name(name)
+        elif self.s.edit_source:
+            name = os.path.splitext(self._default_name(name))[0] + "_Layout.drawio"
+        p = _save_file(self, "Save top-down layout", "draw.io (*.drawio)", name,
+                       self._default_dir())
+        if not p:
+            return
+        if self.s.edit_source and self.s.edit_kind in ("topdown", "layout"):
+            try:
+                path, lib, new_ids = self.s.update_topdown_layout(p)
+            except Exception as ex:
+                _err(self, "Layout not updated", ex)
+                return
+            self._edit_warning()
+            if not new_ids:
+                ask = "All blocks keep their positions. Generate the top-down diagram now?"
+            else:
+                ask = (f"All existing blocks keep their positions. {len(new_ids)} block(s) are "
+                       "new or not placed yet:\n  " + "\n  ".join(new_ids[:15])
+                       + ("\n  ..." if len(new_ids) > 15 else "")
+                       + "\n\nYes = place them automatically and generate the diagram now.\n"
+                       "No = open the layout to place them yourself.")
+            if _ask_yes_no(self, "Update layout", ask):
+                self._add_connections(path, fresh=True)
+                return
+            self._open_path(path)
+            _info(self, "Update layout",
+                  "The layout file has no lines; that is expected.\n\n"
+                  "Drag the new blocks from the device tray into the System footprint, save the "
+                  "file in draw.io, then click \"Add connections...\" here to generate the "
+                  "diagram with all connections.")
+            return
+        try:
+            path, lib = self.s.create_topdown_layout(p)
+        except Exception as ex:
+            _err(self, "Layout not created", ex)
+            return
+        prefs = _load_prefs()
+        if prefs.get("show_help", True):
+            _info(self, "Top-down layout",
+                  "The layout file has no connections yet.\n\n"
+                  "1. Drag the blocks you need from the device tray into the System footprint.\n"
+                  "2. Optional library: in draw.io use File > Open Library from > Device... and "
+                  f"pick\n{lib}\n(do this once; the app overwrites the same file for each "
+                  "project).\n"
+                  "3. Resize and rotate the blocks freely. Do not add connection lines.\n"
+                  "4. Save the file in draw.io.\n"
+                  "5. Then click \"Add connections...\" here.")
+            prefs["show_help"] = _ask_yes_no(self, "Top-down layout", "Show this again next time?")
+            _save_prefs(prefs)
+        self._open_path(path)
+
+    def _open_layout(self):
+        p = self.s.topdown_layout
+        if not p or not os.path.exists(p):
+            _warn(self, "Open layout", "Create a layout first.")
+            return
+        self._open_path(p)
+
+    def _add_connections(self, path=None, fresh=False):
+        start = self.s.topdown_layout or _initialdir(self.app)
+        p = path if isinstance(path, str) and path else _open_file(
+            self, "Top-down layout", "draw.io (*.drawio);;All files (*.*)", start)
+        if not p:
+            return
+        if not fresh and self.s.layout_saved_since_create(p) is False:
+            if not _ask_yes_no(self, "Add connections",
+                               "The layout has not been saved since it was created. "
+                               "Continue anyway?"):
+                return
+        try:
+            layout = self.s.read_topdown_layout(p)
+        except Exception as ex:
+            _err(self, "Layout not read", ex)
+            return
+        summary = self.s.topdown_summary(layout)
+        if not _ask_ok_cancel(self, "Add connections", summary[:3000]):
+            return
+        use_current = False
+        if self.s.topdown_model_differs(layout):
+            use_current = _ask_yes_no(
+                self, "Add connections",
+                "The layout was made from a different device list than the current analysis. "
+                "Use the current analysis instead? (No = use the device list stored in the "
+                "layout)")
+        out = _save_file(self, "Save top-down wiring diagram", "draw.io (*.drawio)",
+                         self._default_name(f"{self._project()}_TopDown_Wiring_Diagram.drawio"),
+                         self._default_dir())
+        if not out:
+            return
+        try:
+            warns = self.s.generate_topdown(p, out, use_current=use_current,
+                                            include_reference=self.include_ref.isChecked(),
+                                            compact=self.compact.isChecked())
+        except Exception as ex:
+            _err(self, "Diagram not generated", ex)
+            return
+        self.last = out
+        self.btn_open.setEnabled(True)
+        self._edit_warning()
+        lines = [summary, ""]
+        lines += (["Warnings:"] + [f"  {w}" for w in warns]) if warns else ["No warnings."]
+        _set_text(self.txt, "\n".join(lines))
+        if _ask_yes_no(self, "Saved", f"Saved {out}\n\nOpen it now?"):
+            self._open_path(out)
 
 
 # ==========================================================================
@@ -1703,6 +2128,23 @@ class MainWindow(QMainWindow):
             tree.repaint_tags()
         self._sync_mode_button()
 
+    def load_from_session(self):
+        """Show the session's restored state on every page (after opening a diagram)."""
+        s = self.session
+        self.review.path.setText(s.order_path or "")
+        self.review.refresh()
+        if s.cpr_url:
+            self.review.cpr_url.setText(s.cpr_url)
+            self.review.cpr_share_radio.setChecked(True)
+        self.analysis.load_options()
+        self.analysis.show_result()
+        d = self.diagram
+        (d.rb_td if s.edit_kind in ("topdown", "layout") else d.rb_std).setChecked(True)
+        d.include_ref.setChecked(bool(s.include_reference))
+        d._style_changed()
+        d.refresh_source()
+        d.refresh_edit_mode()
+
     def mark_stale(self):
         if self.analysis is not None:
             self.analysis.mark_stale()
@@ -1719,7 +2161,7 @@ class MainWindow(QMainWindow):
         self.review.say(self.session.version_line())
 
 
-def main(project_folder=None, cpr_url=None):
+def main(project_folder=None, cpr_url=None, edit_diagram=None):
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
     settings = QSettings(*SETTINGS)
@@ -1731,6 +2173,8 @@ def main(project_folder=None, cpr_url=None):
         return
     win = MainWindow(session, settings, project_folder=project_folder, cpr_url=cpr_url)
     win.show()
+    if edit_diagram:
+        QTimer.singleShot(0, lambda: win.diagram._edit_existing(edit_diagram))
     app.exec()
 
 

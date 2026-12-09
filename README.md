@@ -62,6 +62,22 @@ Generate the `.drawio` from the current analysis, or from any Power Distribution
 * Line ends still float (no fixed exit/entry points), so lines can be dragged along a face in draw.io.
 * If a line cannot be routed, the column gap it needs is widened by 20px and the layout is redone (up to 8 tries; row spacing also grows after 4). Any line still unrouted is reported as a warning.
 
+#### Top-down wiring diagrams
+A second diagram style: the same blocks arranged by hand in draw.io, with two pages (UTILITIES and COMMUNICATIONS) instead of columns. Pick **Diagram style → Top-down view** on the Diagram tab.
+
+1. **Edit utilities...** – air PSI, water, gases and E-STOP per device. The DRD and the power model carry no air/water/E-STOP data, so the rows start from keyword hints and are edited here. They are written to the CSV `[UTILITIES]` section.
+2. **Create layout...** – writes an intermediate `.drawio` with no connections: a **System footprint** area plus a **device tray** holding every block. Drag the blocks you need into the footprint, resize and rotate them with the normal draw.io tools, and save. Blocks left in the tray are placed automatically.
+3. **Library (once)** – the same blocks are also written as a draw.io shape library (`TopDown_Devices.xml` in the user data folder). In draw.io use **File > Open Library from > Device...** and pick that file; the app overwrites the same file for each project, so it only has to be opened once.
+4. **Add connections...** – reads the saved layout and writes the final diagram. It shows what was placed, asks before using the current analysis when the layout's device list differs, and reports warnings in the text area.
+
+What the generator does:
+* Every device, pipettor, PC and hub appears on **both** pages at the position you gave it. Circuits, power strips, air and water supplies appear on UTILITIES only; E-STOP buttons on COMMUNICATIONS only.
+* Blocks you left in the tray are placed just outside the footprint, on the side nearest the blocks they connect to. On-deck devices are not placed; their connections are skipped and counted in one warning.
+* **UTILITIES** – power (black), air (`#007CF7`), water (`#00B7C3`), gas (`#996633`), with "Circuit N" ellipses, power strips and air/water/gas supply clouds.
+* **COMMUNICATIONS** – USB (`#007CF7`), serial (`#009900`), Ethernet (`#FF4AE7`), E-STOP (`#6600CC`) and periphery (`#9673A6`), with PCs, hubs, an E-STOP control box and an E-STOP button.
+* Every line is routed by `app/router.py`; a line that cannot be routed is drawn without waypoints and reported.
+* **Include standard diagram page** adds the column diagram as a third page.
+
 ### DRD tab
 Shows the loaded DRD and StyleGuide versions, issues found while importing the DRD, and the saved part # rules (with delete). **Rebuild from DRD HTML…** parses a new `DeviceReferenceDatabase_vX.Y.Z.html` into the user data folder; the app then uses whichever DRD is newest.
 
@@ -76,6 +92,9 @@ Shows the loaded DRD and StyleGuide versions, issues found while importing the D
 | `app/review.py` | Order sorting, user actions, DRD §7 pairing |
 | `app/power_engine.py` | Power distribution analysis |
 | `app/drawio_gen.py` | `.drawio` generator |
+| `app/topdown/layout_file.py` | Top-down layout `.drawio` (footprint + tray) and the draw.io shape library |
+| `app/topdown/utilities.py` | Per-device air / water / E-STOP / gas rows |
+| `app/topdown/generator.py` | Top-down wiring diagram (UTILITIES + COMMUNICATIONS pages) |
 | `app/csv_io.py` | CSV schema 2.0 reader/writer (reads 1.0 too) |
 | `app/drd.py` | DRD HTML parser and lookups |
 | `app/xlsx_parser.py` | Sales Order / Quote reader |
