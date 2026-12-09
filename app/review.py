@@ -36,6 +36,7 @@ SRC_CPR = "Not on SO – add to SO"
 
 REASON_CPR_NO_DRD = "From CPR – not on SO, not in DRD"
 REASON_CPR_OPTION = "From CPR system options – powered, needs amps"
+REASON_REMOVED_ANALYSIS = "Removed in power analysis"
 
 
 @dataclass
@@ -214,14 +215,15 @@ def _sort_relevant(state, drd):
 # --------------------------------------------------------------------------
 # User actions
 # --------------------------------------------------------------------------
-def move_to_excluded(state, key, overrides=None, remember=False, drd=None):
+def move_to_excluded(state, key, overrides=None, remember=False, drd=None,
+                     reason="Moved out by user"):
     d = state.find(key)
     if d is None:
         return None
     state.relevant.remove(d)
     if d.source == SRC_PAIRING:
         state.suppressed.add(d.name)
-    entry = ExcludedEntry(state.next_key("X"), device=d, reason="Moved out by user")
+    entry = ExcludedEntry(state.next_key("X"), device=d, reason=reason)
     state.excluded.append(entry)
     if remember and overrides is not None:
         for pn in d.lines:

@@ -1,4 +1,4 @@
-# Power Distribution CSV – schema 2.0
+# Power Distribution CSV – schema 2.1
 
 The CSV is the hand-off between the analysis (tab 2) and the diagram (tab 3). You can edit it in Excel or a text editor and then generate the diagram from it.
 
@@ -10,6 +10,7 @@ One `.csv` file made of sections. A section starts with a line `# [NAME]`, then 
 # [DEVICES]
 # [CIRCUITS]
 # [CONNECTIONS]
+# [UTILITIES]
 ```
 
 Keep each record on one line. Where a cell holds several values (e.g. two comm cables) separate them with ` / `. Quoted cells that span lines are still read, in case Excel adds them.
@@ -19,7 +20,7 @@ Keep each record on one line. Where a cell holds several values (e.g. two comm c
 
 | key | Example | Notes |
 |---|---|---|
-| schema_version | 2.0 | |
+| schema_version | 2.1 | |
 | project_name | Exact | |
 | facility_circuit | 15A | 15A or 20A |
 | pipettor | STAR / VANTAGE / STAR+VANTAGE | |
@@ -72,6 +73,21 @@ Every line the diagram draws. **Nothing else is drawn**, so add, remove or chang
 | source_port / target_port | Optional port on a pipettor or box (e.g. `Div2`, `C13`, `USB A`, `USB A2`, `Ext USB B`, `Ext RJ45`); blank = the block itself |
 | type | `power` (grey), `usb` (blue), `serial` (green), `ethernet` (pink), `periphery` (purple; also the catch-all for other cable types) |
 | label | Cable name shown on the line |
+
+## [UTILITIES]
+Optional. Only written when the model has rows. Used by the top-down diagram; the front-view diagram ignores it.
+
+| Column | Meaning |
+|---|---|
+| device_id | Device `id` from DEVICES |
+| air_psi | Air supply pressure, blank = no air |
+| water | Water supply, blank = none (free text, e.g. `DI water`) |
+| estop | yes / no – device is on the E-STOP / safety circuit |
+| gases | Gas lines, e.g. `N2; CO2` |
+| notes | Free text |
+
+## Schema 2.1
+Adds the optional `[UTILITIES]` section. 2.0 and 1.0 files still read unchanged.
 
 ## Schema 1.0 files
 Still read. 1.0 had no ids or CONNECTIONS section, so the diagram rebuilds the wiring from `connect_power_to` / `connect_comm_to` where it can. Re-run the analysis to get a 2.0 file.

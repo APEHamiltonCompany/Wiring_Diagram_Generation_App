@@ -16,6 +16,7 @@ guesses devices from descriptions.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
@@ -26,10 +27,18 @@ from .xlsx_parser import parse_xlsx
 from .pn_overrides import PNOverrides
 from . import review as rv
 from . import cpr_check as cc
+from . import project_context
 from .so_cpr_check import so_reader
 from .power_engine import PowerEngine, EngineOptions, HHS_MODES, HHS_MODE_LABELS
-from .csv_io import write_csv, read_csv
-from .drawio_gen import generate_drawio
+from .csv_io import write_csv, read_csv, to_csv_text
+from .drawio_gen import DrawioGenerator
+from .diagram_state import (DiagramImport, NeedsCsv, embed, id_remap, layout_payload,
+                            read_diagram, restore_snapshot, session_from_model, snapshot)
+from .topdown.generator import generate_topdown as _generate_topdown
+from .topdown.layout_file import (
+    PLACEABLE, layout_items, read_layout, write_layout, write_library,
+)
+from .topdown.utilities import merge_utilities, utilities_from_model
 
 APP_VERSION = "2.1.0"
 
@@ -83,6 +92,50 @@ def rebuild_drd(html_path):
 
 
 # --------------------------------------------------------------------------
+# Helpers for opening an existing diagram
+# --------------------------------------------------------------------------
+def _sidecar_csv(path, project_folder=""):
+    """The CSV that belongs to a diagram: project outputs, then the folder."""
+    folder = os.path.dirname(os.path.abspath(path))
+    target = os.path.normcase(os.path.abspath(path))
+    if project_folder:
+        try:
+            data = project_context.load_so_cpr(project_folder) or {}
+        except Exception:
+            data = {}
+        outputs = data.get("outputs") or {}
+        drawio = str(outputs.get("drawio") or "")
+        csv_path = str(outputs.get("csv") or "")
+        if drawio and csv_path and os.path.normcase(os.path.abspath(drawio)) == target \
+                and os.path.isfile(csv_path):
+            return csv_path
+    stem = os.path.splitext(os.path.basename(path))[0]
+    cand = os.path.join(folder, f"{stem}_power_distribution.csv")
+    if os.path.isfile(cand):
+        return cand
+    try:
+        names = [n for n in os.listdir(folder)
+                 if n.lower().endswith("_power_distribution.csv")]
+    except OSError:
+        names = []
+    if not names:
+        return ""
+    names.sort(key=lambda n: os.path.getmtime(os.path.join(folder, n)), reverse=True)
+    return os.path.join(folder, names[0])
+
+
+def _bbox(placements, margin=100.0):
+    if not placements:
+        return None
+    xs = [p["x"] for p in placements.values()]
+    ys = [p["y"] for p in placements.values()]
+    x2 = [p["x"] + p["w"] for p in placements.values()]
+    y2 = [p["y"] + p["h"] for p in placements.values()]
+    x1, y1 = min(xs) - margin, min(ys) - margin
+    return (x1, y1, max(x2) + margin - x1, max(y2) + margin - y1)
+
+
+# --------------------------------------------------------------------------
 class Session:
     def __init__(self, drd: DRD, drd_source="", overrides=None):
         self.drd = drd
@@ -101,6 +154,13 @@ class Session:
         self.project_save_choice = None   # None = not asked yet, True/False = answer
         self.cpr_source = "file"    # "file" or "sharepoint"
         self.cpr_url = ""           # the SharePoint link the CPR came from
+        self.utilities = {}         # device id -> UtilityRow (top-down diagram)
+        self.topdown_layout = ""
+        self.topdown_layout_mtime = None
+        self.edit_source = ""       # the diagram this session was opened from
+        self.edit_kind = ""
+        self.edit_import = None
+        self.include_reference = False
 
     @classmethod
     def open(cls):
@@ -120,8 +180,8 @@ class Session:
         return f"DRD v{self.drd.version} ({self.drd_source})" + (f" | StyleGuide v{sg}" if sg else "")
 
     # ---- order ----------------------------------------------------------
-    def load_order(self, path):
-        keep_pips = list(self.state.pipettors)
+    def _read_order_lines(self, path):
+        """Read the SO / quote into self.so_lines and return the review lines."""
         if so_reader.is_confirmation(path):
             self.so_lines = so_reader.read_so(path)
             lines = []
@@ -133,12 +193,16 @@ class Session:
                     if c.quantity > 0:
                         lines.append(rv.OrderLine(c.item_number or "", c.description or "",
                                                   max(1, int(round(c.quantity * l.quantity)))))
-        else:
-            items = parse_xlsx(path)
-            self.so_lines = (so_reader.read_dynamics_export(path)
-                             if so_reader.is_dynamics_export(path)
-                             else cc.so_lines_from_items(items))
-            lines = [rv.OrderLine(i.part_number or "", i.name or "", int(i.qty or 1)) for i in items]
+            return lines
+        items = parse_xlsx(path)
+        self.so_lines = (so_reader.read_dynamics_export(path)
+                         if so_reader.is_dynamics_export(path)
+                         else cc.so_lines_from_items(items))
+        return [rv.OrderLine(i.part_number or "", i.name or "", int(i.qty or 1)) for i in items]
+
+    def load_order(self, path):
+        keep_pips = list(self.state.pipettors)
+        lines = self._read_order_lines(path)
         self.state = rv.sort_order(lines, self.drd, self.overrides)
         self.state.pipettors = keep_pips
         self.order_path = path
@@ -389,13 +453,20 @@ class Session:
                 for c in self.cpr.unresolved()]
 
     # ---- analysis -------------------------------------------------------
-    def run_analysis(self):
+    def run_analysis(self, keep_moves=False):
         note = ""
-        if self.result is None and self.options.manual_circuits:
+        if self.result is None and self.options.manual_circuits and not keep_moves:
             self.options.manual_circuits.clear()
             self.moved.clear()
             note = "The device list changed, so the circuit moves were cleared."
         self.result = PowerEngine(self.drd, self.options).analyze(self.state)
+        if keep_moves and self.options.manual_circuits:
+            keys = {l.key for c in self.result.circuits for l in c.loads}
+            keep = {k: v for k, v in self.options.manual_circuits.items() if k in keys}
+            if keep != self.options.manual_circuits:
+                self.options.manual_circuits = keep
+                self.moved &= set(keep)
+                self.result = PowerEngine(self.drd, self.options).analyze(self.state)
         self.result.issues.extend(self.cpr_issues())
         if note:
             self.result.warnings.append(note)
@@ -470,8 +541,242 @@ class Session:
                 raise RuntimeError("Run the analysis and fix blocking issues first, "
                                    "or open a CSV.")
             model = self.result.model
-        generate_drawio(model, out_path)
+        xml = DrawioGenerator(model).generate()
+        xml = embed(xml, {"wdb_model": to_csv_text(model),
+                          "wdb_session": json.dumps(snapshot(self))})
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(xml)
         return out_path
 
+    # ---- top-down diagram -----------------------------------------------
+    def topdown_model(self):
+        if not self.can_export():
+            raise RuntimeError("Run the analysis and fix blocking issues first.")
+        return self.result.model
 
-__all__ = ["Session", "locate_drd", "rebuild_drd", "HHS_MODES", "HHS_MODE_LABELS", "APP_VERSION"]
+    def get_utilities(self, model=None):
+        model = self.topdown_model() if model is None else model
+        self.utilities = merge_utilities(model, self.utilities)
+        return self.utilities
+
+    def set_utilities(self, util_dict):
+        self.utilities = dict(util_dict)
+
+    def create_topdown_layout(self, path):
+        model = self.topdown_model()
+        util = self.get_utilities(model)
+        write_layout(model, path, util,
+                     extra_attrs={"wdb_session": json.dumps(snapshot(self))})
+        lib = write_library(model, None, util)
+        self.topdown_layout = path
+        self.topdown_layout_mtime = os.path.getmtime(path)
+        return path, lib
+
+    def layout_saved_since_create(self, path):
+        if not self.topdown_layout:
+            return None
+        if os.path.normcase(os.path.abspath(path)) != os.path.normcase(
+                os.path.abspath(self.topdown_layout)):
+            return None
+        try:
+            return os.path.getmtime(path) > (self.topdown_layout_mtime or 0)
+        except OSError:
+            return None
+
+    def read_topdown_layout(self, path):
+        return read_layout(path)
+
+    def topdown_summary(self, layout):
+        placed = sorted(layout.placements)
+        lines = [f"Placed blocks ({len(placed)}):"]
+        lines += [f"  {k}" for k in placed] or ["  none"]
+        auto = []
+        if layout.model is not None:
+            pips = {d.id for d in layout.model.devices if d.category == "pipettor"}
+            for it in layout_items(layout.model):
+                if it.kind not in ("device", "pipettor", "pc", "hub"):
+                    continue
+                if it.id in layout.placements:
+                    continue
+                d = next((x for x in layout.model.devices if x.id == it.id), None)
+                if d is not None and (d.category == "on_deck" or (d.parent or "") in pips):
+                    continue
+                auto.append(it.id)
+        lines += ["", f"Not placed - will be placed automatically ({len(auto)}):"]
+        lines += [f"  {k}" for k in auto] or ["  none"]
+        lines += ["", f"Duplicate blocks: {len(layout.duplicates)}"]
+        lines += [f"  {k}" for k in layout.duplicates]
+        lines += ["", f"Background shapes: {len(layout.background)}",
+                  f"{layout.unknown_edges} lines drawn in the layout are ignored"]
+        return "\n".join(lines)
+
+    def generate_topdown(self, layout_path, out_path, use_current=False,
+                         include_reference=False, compact=True):
+        layout = read_layout(layout_path)
+        current = self.result.model if self.can_export() else None
+        if use_current:
+            if current is None:
+                raise RuntimeError("Run the analysis and fix blocking issues first.")
+            model = current
+        else:
+            model = layout.model or current
+            if model is None:
+                raise RuntimeError("The layout has no device list; run the analysis first.")
+        util = merge_utilities(model, {**utilities_from_model(model), **self.utilities})
+        xml, warnings = _generate_topdown(model, layout, util, include_reference, compact)
+        xml = embed(xml, {"wdb_model": to_csv_text(model),
+                          "wdb_session": json.dumps(snapshot(self)),
+                          "wdb_layout": json.dumps(layout_payload(layout))})
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(xml)
+        return warnings
+
+    def topdown_model_differs(self, layout):
+        if layout.model is None or not self.can_export():
+            return False
+        return ({d.id for d in layout.model.devices}
+                != {d.id for d in self.result.model.devices})
+
+    # ---- editing an existing diagram ------------------------------------
+    def open_diagram(self, path, csv_path=None):
+        """Load a diagram the app wrote and rebuild the session behind it."""
+        self.result = None
+        imp = read_diagram(path)
+        warnings = list(imp.warnings)
+        if imp.kind == "unknown" and imp.model is None:
+            raise ValueError("Not a diagram made by Wire Diagram Builder")
+        model = imp.model
+        if model is None and csv_path:
+            model = read_csv(csv_path)
+        if model is None:
+            found = _sidecar_csv(path, self.project_folder)
+            if not found:
+                raise NeedsCsv("No power distribution CSV found for this diagram.",
+                               os.path.dirname(os.path.abspath(path)))
+            model = read_csv(found)
+            warnings.append(f"Device list read from {os.path.basename(found)}.")
+        imp.model = model
+        if imp.session:
+            warnings += restore_snapshot(self, imp.session)
+            if self.order_path and os.path.isfile(self.order_path):
+                self._read_order_lines(self.order_path)
+            else:
+                warnings.append(f"Order file not found: {self.order_path or '(none)'}")
+        else:
+            warnings += session_from_model(self, model)
+        self.run_analysis(keep_moves=True)
+        self.edit_source = path
+        self.edit_kind = imp.kind
+        self.edit_import = imp
+        imp.warnings = warnings
+        return imp
+
+    def edit_placements(self):
+        """(footprint, placements, background) of the diagram being edited."""
+        imp = self.edit_import
+        if imp is None:
+            return None, {}, []
+        layout = imp.layout or {}
+        placements = {k: dict(v) for k, v in (layout.get("placements") or {}).items()}
+        background = [dict(b) for b in layout.get("background") or []]
+        footprint = layout.get("footprint")
+        if imp.kind == "topdown":
+            had = bool(placements)
+            for pid, pl in imp.blocks.items():
+                if pid in placements:
+                    placements[pid].update({"x": pl.x, "y": pl.y, "w": pl.w,
+                                            "h": pl.h, "rotation": pl.rotation})
+                elif pl.kind in PLACEABLE:
+                    placements[pid] = {"kind": pl.kind, "label": pl.label, "style": pl.style,
+                                       "x": pl.x, "y": pl.y, "w": pl.w, "h": pl.h,
+                                       "rotation": pl.rotation}
+            if not had:
+                footprint = _bbox(placements)
+        allowed = {it.id for it in layout_items(self.result.model)}
+        mapping = id_remap(list(placements), sorted(allowed))
+        out = {}
+        for pid, p in placements.items():
+            new = mapping.get(pid, pid)
+            if new not in allowed:
+                continue
+            out[new] = p
+        return footprint, out, background
+
+    def update_topdown_layout(self, path):
+        """Write a layout file that keeps the blocks already placed."""
+        model = self.topdown_model()
+        util = self.get_utilities(model)
+        footprint, placements, background = self.edit_placements()
+        write_layout(model, path, util, existing=(footprint, placements, background),
+                     extra_attrs={"wdb_session": json.dumps(snapshot(self))})
+        lib = write_library(model, None, util)
+        self.topdown_layout = path
+        self.topdown_layout_mtime = os.path.getmtime(path)
+        placed = set(placements)
+        devs = {d.id: d for d in model.devices}
+        pips = {d.id for d in model.devices if d.category == "pipettor"}
+        new_ids = [it.id for it in layout_items(model)
+                   if it.id not in placed and it.kind in ("device", "pipettor", "pc", "hub",
+                                                          "circuit", "powerstrip")
+                   and not (it.id in devs and (devs[it.id].category == "on_deck"
+                                               or (devs[it.id].parent or "") in pips))]
+        return path, lib, new_ids
+
+    def remove_units(self, unit_ids, with_children=False):
+        """Take units out of the analysis. Returns one message per unit."""
+        if self.result is None:
+            raise RuntimeError("Run the analysis first.")
+        units = {u.id: u for u in self.result.units}
+        targets = [units[i] for i in unit_ids if i in units]
+        if with_children:
+            removed = {u.id for u in targets}
+            for u in self.result.units:
+                if u.parent in removed and u.id not in removed:
+                    targets.append(u)
+                    removed.add(u.id)
+        msgs, kept = [], set()
+        for u in targets:
+            if u.role == "pipettor" and u.pip is not None:
+                self.state.pipettors = [p for p in self.state.pipettors if p is not u.pip]
+                msgs.append(f"Removed pipettor {u.name}.")
+                continue
+            if u.source == "Selected on review screen":
+                self.options.main_pc = ""
+                msgs.append(f"Removed {u.id} from the main PC selection.")
+                continue
+            if u.source in ("No PC on order", "Added by hub check"):
+                msgs.append(f"{u.id} was added by the analysis and cannot be removed.")
+                kept.add(u.id)
+                continue
+            d = self.state.find(u.dev_key) if u.dev_key else None
+            if d is None:
+                msgs.append(f"{u.id} cannot be removed.")
+                kept.add(u.id)
+                continue
+            if d.qty > 1:
+                d.qty -= 1
+                self.state.excluded.append(rv.ExcludedEntry(
+                    self.state.next_key("X"),
+                    device=dataclasses.replace(d, key=self.state.next_key("D"), qty=1),
+                    reason=rv.REASON_REMOVED_ANALYSIS))
+                msgs.append(f"{d.name}: quantity reduced to {d.qty}.")
+            else:
+                rv.move_to_excluded(self.state, d.key, reason=rv.REASON_REMOVED_ANALYSIS)
+                self.state.suppressed.add(d.name)
+                msgs.append(f"{d.name} moved to 'Not part of diagram'.")
+        old_manual = dict(self.options.manual_circuits)
+        old_moved = set(self.moved)
+        self.run_analysis(keep_moves=True)
+        gone = {u.id for u in targets} - kept
+        old_manual = {k: v for k, v in old_manual.items() if k.split("#plug")[0] not in gone}
+        old_moved = {k for k in old_moved if k.split("#plug")[0] not in gone}
+        mapping = id_remap(list(old_manual), [d.id for d in self.result.model.devices])
+        if mapping:
+            self.options.manual_circuits = {mapping.get(k, k): v for k, v in old_manual.items()}
+            self.moved = {mapping.get(k, k) for k in old_moved}
+            self.run_analysis(keep_moves=True)
+        return msgs
+
+
+__all__ = ["Session", "locate_drd", "rebuild_drd", "HHS_MODES", "HHS_MODE_LABELS",
+           "APP_VERSION", "NeedsCsv", "DiagramImport"]

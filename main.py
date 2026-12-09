@@ -10,6 +10,7 @@ Options:
   --project-folder PATH   project folder whose .projectdata store receives the
                           SO/CPR check results (defaults to asking the user)
   --cpr-url URL           SharePoint CPR link to check the order against
+  --edit-diagram PATH     open a generated .drawio for editing at startup
 """
 import argparse
 import sys
@@ -27,6 +28,8 @@ def _parse_args(argv=None):
                         help="project folder that holds the .projectdata store")
     parser.add_argument("--cpr-url", default="", metavar="URL",
                         help="SharePoint CPR link to check the order against")
+    parser.add_argument("--edit-diagram", default="", metavar="PATH",
+                        help="open a generated .drawio for editing at startup")
     parser.add_argument("--sp-auth", default="", metavar="URL", help=argparse.SUPPRESS)
     args, _unknown = parser.parse_known_args(argv)
     return args
@@ -38,4 +41,5 @@ if __name__ == "__main__":
         from app.sharepoint.auth import run_auth_window
         sys.exit(run_auth_window(args.sp_auth))
     from app.gui import main
-    main(project_folder=args.project_folder or None, cpr_url=args.cpr_url or None)
+    main(project_folder=args.project_folder or None, cpr_url=args.cpr_url or None,
+         edit_diagram=args.edit_diagram or None)

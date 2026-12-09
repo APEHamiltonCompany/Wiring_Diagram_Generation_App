@@ -1,7 +1,17 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python -m pytest tests -q)"
+      "Bash(python -m pytest tests -q)",
+      "Bash(PYTHONDONTWRITEBYTECODE=1 python -m unittest tests.test_topdown)",
+      "Bash(PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -p \"test_\\*.py\")",
+      "Bash(PYTHONDONTWRITEBYTECODE=1 OUT=\"$TEMP/td_rules\" python -)",
+      "Bash(cd \"$TEMP/td_rules\")",
+      "Bash(\"C:/Program Files/draw.io/draw.io.exe\" -x -f png -a -s 1 -o sample.png sample.drawio)",
+      "Bash(\"C:/Program Files/draw.io/draw.io.exe\" -x -f png -p 2 -s 1 -o comms.png sample.drawio)",
+      "Bash(python -)",
+      "Bash(\"C:/Program Files/draw.io/draw.io.exe\" -x -f png -p $i -s 1 -o p$i.png sample.drawio)",
+      "Bash(\"C:/Program Files/draw.io/draw.io.exe\" -x -f png -p 1 -s 1 -o p1.png sample.drawio)",
+      "Bash(\"C:/Program Files/draw.io/draw.io.exe\" -x -f png -p 2 -s 1 -o p2.png sample.drawio)"
     ]
   }
 }
